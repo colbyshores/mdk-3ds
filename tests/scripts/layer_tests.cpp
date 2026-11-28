@@ -193,6 +193,69 @@ void testOtherPlanesStayFlat() {
     checkLayers("OtherPlanesStayFlat", arena, expected);
 }
 
+// A STACK DEEPER THAN UPSTREAM'S CAP KEEPS ONE LAYER A TRIANGLE (D9). Six
+// triangles, each inside the one before: upstream's Highest = 3 put the last
+// three on one layer, at one depth. Reverting the cap fails this.
+void testADeepStackKeepsItsLayersApart() {
+    std::vector<std::vector<Vec2f> > triangles;
+    std::vector<int32_t> expected;
+    for (int32_t i = 0; i < 6; i++) {
+        const float inset = 0.5f * (float)i;
+        std::vector<Vec2f> triangle;
+        triangle.push_back(Vec2f{inset, inset});
+        triangle.push_back(Vec2f{inset, 20.0f - 2.0f * inset});
+        triangle.push_back(Vec2f{20.0f - 2.0f * inset, inset});
+        triangles.push_back(triangle);
+        expected.push_back(i);
+    }
+    checkLayers("ADeepStackKeepsItsLayersApart", flat(triangles), expected);
+}
+
+// The retail stacks past upstream's cap (D9): the pairs that shared layer 3,
+// `over` now above `under`. LEVEL6 OLYM_7's pyramid corner, a dark sliver (585)
+// on a mirror (589); LEVEL5 MUSE_4's glass floor, a dark triangle (61) on a
+// pane (18), and the level's deepest stack, which reaches layer 9.
+void testRetailStacksPastTheOldCap(const MdkData& data) {
+    struct Pair {
+        const char* file;
+        const char* arena;
+        int32_t over;
+        int32_t under;
+        int32_t highest;
+    };
+    const Pair pairs[] = {
+        {"TRAVERSE/LEVEL6/LEVEL6O.MTO", "OLYM_7", 585, 589, 4},
+        {"TRAVERSE/LEVEL5/LEVEL5O.MTO", "MUSE_4", 61, 18, 9},
+    };
+    for (const Pair& pair : pairs) {
+        std::vector<uint8_t> bytes;
+        if (!data.read(pair.file, &bytes)) {
+            printf("  FAIL: %s did not read\n", pair.file);
+            failures++;
+            continue;
+        }
+        Mto mto = Mto::parse(bytes.data(), (int32_t)bytes.size());
+        Arena* arena = mto.getArena(pair.arena);
+        std::vector<int32_t> layers;
+        if (!arena ||
+            !computeArenaDepthLayers(arena->vertices(), arena->triangleIndices(), &layers)) {
+            printf("  FAIL: %s's depth layers did not compute\n", pair.arena);
+            failures++;
+            continue;
+        }
+        LAYER_CHECK((int32_t)layers.size() > pair.over && (int32_t)layers.size() > pair.under);
+        if ((int32_t)layers.size() <= pair.over || (int32_t)layers.size() <= pair.under) {
+            continue;
+        }
+        LAYER_CHECK(layers[(size_t)pair.over] > layers[(size_t)pair.under]);
+        int32_t highest = 0;
+        for (int32_t layer : layers) {
+            highest = layer > highest ? layer : highest;
+        }
+        LAYER_CHECK(highest == pair.highest);
+    }
+}
+
 // The real arenas of level 6: the C#'s two cases.
 void testLevel6Arenas(const MdkData& data) {
     std::vector<uint8_t> bytes;
@@ -491,6 +554,8 @@ int runDepthLayerTests(const formats::MdkData& data) {
     testPosterOnAPosterIsTwoLayersUp();
     testOfTwoEqualTrianglesTheLaterIsOnTop();
     testOtherPlanesStayFlat();
+    testADeepStackKeepsItsLayersApart();
+    testRetailStacksPastTheOldCap(data);
     testLevel6Arenas(data);
     testPlainTrianglesStayPut();
     testFrustumSphere();

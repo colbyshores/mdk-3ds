@@ -457,9 +457,12 @@ public:
     // The surfaces of his own space found for the last frame drawn.
     const KurtCover::Stats& coverStats() const { return cover_.stats(); }
 
-    // The most triangles marked a frame, and the runs (depth layers) they fall in.
+    // The most triangles marked a frame, and the runs they fall in: a run is one
+    // depth layer's opaque or glass triangles (KurtCover::Run), so every layer
+    // has its two (D9: the bound follows the layers' own, it was 8 for upstream's
+    // four layers).
     static constexpr int32_t kMarkTriangles = 512;
-    static constexpr int32_t kMarkRuns = 8;
+    static constexpr int32_t kMarkRuns = 2 * (kArenaHighestLayer + 1);
 
     // The C# KurtSprite's pull constants (the floor's: the ridden board's,
     // boardPull; the sprite's own floor pull is gone, see the header).
