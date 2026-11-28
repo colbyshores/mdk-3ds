@@ -48,6 +48,8 @@ void heapProbe(const char* tag) {
 // so the handler is the only place that can name the allocation that ran
 // the heap dry. Without it an OOM is a silent exit with no last line.
 void onHeapExhausted() {
+    // The run is over: write what is queued first, so the two lines below fit.
+    mdk::log3dsDrain();
     heapProbe("OOM");
     mdk::log3dsPrintf("FATAL: operator new failed -- the main heap is exhausted");
     mdk::log3dsClose();

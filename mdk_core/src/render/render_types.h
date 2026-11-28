@@ -333,6 +333,10 @@ struct EnhancedToggles {
     // default. The PC ignores it.
     bool cap30Fps = false;
 
+    // 3DS: write sdmc:/3ds/mdk/mdk.log (config.ini enableLogging; read once at
+    // boot, platform/log_3ds.cpp). The PC ignores it.
+    bool logging = true;
+
     // 3DS: the movies (MDK12.FLC behind the main menu, the end movies) upload
     // every second decoded frame instead of every one (package #20c). Each upload
     // is a whole 600 x 360 picture through its palette on the ARM11
