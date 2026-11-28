@@ -5799,3 +5799,15 @@ What is worse, plainly:
 **Not verified:** the owner's New 3DS, and whether the owner's flicker was only this (photo 1 and 3's lines match it; BIGBOLT at the camera, found by the coplanar-fight run, is a separate flicker); a per-draw matrix log on the console was not taken -- the host test pins the columns, and the A/B frames show the edges.
 
 **Commit:** this one (fix/3ds-depth-pull-seams; not merged, not pushed).
+
+## 2026-11-28 -- 3DS log: never written by core 0, config toggle, heap line at each arena change
+
+- **What:** `log3dsPrintf` only queues (32 KiB); a full queue drops the line and the next write
+  counts the drops, where the caller used to write the file; boot lines wait for the core-1
+  worker. config.ini `enableLogging` (default 1, read at boot): 0 = no file, no lines. The OOM
+  handler drains first. `mem[arena NAME]` logged when Kurt's arena changes.
+- **Why:** owner 2026-11-28: "logging is asyncronous on core 1 so we dont stall the main thread
+  at all ... all of our logging should be that way and gated by an config toggle"; the arena
+  line locates any further main-heap growth in a CIA run (~2.5 MB of the crash unexplained).
+- **Not covered:** the worker's fallback core (when core 1 is refused) is still not core 1; if the
+  worker cannot be made at all, lines past the first 32 KiB are dropped until close.

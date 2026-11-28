@@ -11,6 +11,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#include "game/enhanced_config.h"
 #include "platform/stream_worker_3ds.h"
 
 namespace mdk {
@@ -35,12 +36,18 @@ bool g_fsOpen = false;
 //   - order: both the worker and a caller draining a full queue hold
 //     g_fileLock while they take bytes from the queue and write them, so the
 //     file gets the lines in the order they were queued;
-//   - a full queue is written by the caller itself (the line is never dropped);
-//   - no worker (not started yet, stopped, or it failed): the caller writes.
-constexpr size_t kRingBytes = 16 * 1024;
+//   - the caller NEVER writes the file (owner 2026-11-28: no core-0 stall for the
+//     log): a line that does not fit the queue is dropped, and the next write
+//     says how many were;
+//   - no worker yet (boot) the lines wait in the queue for it; at close, and
+//     before the out-of-memory abort, what is queued is written (log3dsDrain).
+// config.ini's enableLogging=0 turns the log off from boot: no file, no lines.
+constexpr size_t kRingBytes = 32 * 1024;
 char g_ring[kRingBytes];
 size_t g_ringHead = 0;   // guarded by g_ringLock: the next byte to write to the file
 size_t g_ringUsed = 0;   // guarded by g_ringLock
+unsigned g_dropped = 0;  // guarded by g_ringLock: lines the full queue refused
+bool g_disabled = false; // config.ini enableLogging=0
 char g_chunk[kRingBytes];  // guarded by g_fileLock: the bytes being written
 LightLock g_ringLock;
 LightLock g_fileLock;
@@ -54,11 +61,29 @@ void drainLocked() {
     }
     g_ringHead = (g_ringHead + used) % kRingBytes;
     g_ringUsed = 0;
+    const unsigned dropped = g_dropped;
+    g_dropped = 0;
     LightLock_Unlock(&g_ringLock);
-    if (used > 0 && g_log) {
+    if ((used > 0 || dropped > 0) && g_log) {
         fwrite(g_chunk, 1, used, g_log);
+        if (dropped > 0) {
+            fprintf(g_log, "log: %u lines dropped (queue full)\n", dropped);
+        }
         fflush(g_log);
     }
+}
+
+// config.ini's enableLogging, read before the log is opened. A missing file or
+// key keeps the log on.
+bool loggingWanted() {
+    static char text[2048];
+    EnhancedToggles toggles;
+    if (FILE* config = fopen("sdmc:/3ds/mdk/config.ini", "rb")) {
+        text[fread(text, 1, sizeof(text) - 1, config)] = '\0';
+        fclose(config);
+        parseEnhancedConfig(text, &toggles);
+    }
+    return toggles.logging;
 }
 
 } // namespace
@@ -75,6 +100,11 @@ bool log3dsOpen() {
         return false;
     }
     g_fsOpen = true;
+
+    if (!loggingWanted()) {
+        g_disabled = true;
+        return false;
+    }
 
     // The directory may not exist on a fresh SD card. A failure here is
     // harmless: the open below then fails and the log becomes a no-op.
@@ -149,6 +179,9 @@ void log3dsPrintf(const char* format, ...) {
     // The 3DS's own debug channel FIRST. `svcOutputDebugString` is what an
     // emulator forwards to its log, and it costs nothing. The FILE is the
     // fallback for a real console, where the debug channel goes nowhere.
+    if (g_disabled) {
+        return;
+    }
     char line[512];
     va_list args;
     va_start(args, format);
@@ -160,35 +193,19 @@ void log3dsPrintf(const char* format, ...) {
     if (!g_log) {
         return;
     }
-    if (!streamWorkerRunning()) {
-        // No worker: what is queued first (a worker stopped with lines left),
-        // then this line, on the calling thread.
-        LightLock_Lock(&g_fileLock);
-        drainLocked();
-        fprintf(g_log, "%s\n", line);
-        fflush(g_log);
-        LightLock_Unlock(&g_fileLock);
-        return;
-    }
     size_t length = strlen(line);
     line[length++] = '\n';  // vsnprintf left at most 511 bytes, so the newline fits
-    for (;;) {
-        LightLock_Lock(&g_ringLock);
-        if (kRingBytes - g_ringUsed >= length) {
-            const size_t tail = (g_ringHead + g_ringUsed) % kRingBytes;
-            for (size_t i = 0; i < length; i++) {
-                g_ring[(tail + i) % kRingBytes] = line[i];
-            }
-            g_ringUsed += length;
-            LightLock_Unlock(&g_ringLock);
-            break;
+    LightLock_Lock(&g_ringLock);
+    if (kRingBytes - g_ringUsed >= length) {
+        const size_t tail = (g_ringHead + g_ringUsed) % kRingBytes;
+        for (size_t i = 0; i < length; i++) {
+            g_ring[(tail + i) % kRingBytes] = line[i];
         }
-        LightLock_Unlock(&g_ringLock);
-        // Full: write the queue here, then queue the line.
-        LightLock_Lock(&g_fileLock);
-        drainLocked();
-        LightLock_Unlock(&g_fileLock);
+        g_ringUsed += length;
+    } else {
+        g_dropped++;
     }
+    LightLock_Unlock(&g_ringLock);
     streamWorkerWake();
 }
 

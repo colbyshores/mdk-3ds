@@ -1933,6 +1933,17 @@ int main(int argc, char** argv) {
                 // Kurt after the step, where his platform carried him and the
                 // camera's clearance left him (C# Viewer.cs:519, after UpdateCamera).
                 frameBlend.record(player, runtime.get());
+                // The heap at every arena change (queued; core 1 writes it): where
+                // the memory went, should a run ever exhaust it.
+                if (runtime) {
+                    static std::string probed;
+                    if (probed != runtime->currentArena()) {
+                        probed = runtime->currentArena();
+                        char tag[48];
+                        snprintf(tag, sizeof(tag), "arena %s", probed.c_str());
+                        mdk::heapProbe(tag);
+                    }
+                }
                 // The music follows Kurt's arena, which the scripts set (C#
                 // Viewer.cs:521-525: Enter, then Update(Step), every step, after
                 // the camera). A new track is a request to the audio worker,

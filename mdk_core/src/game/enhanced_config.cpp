@@ -182,6 +182,8 @@ void applyLine(const char* begin, const char* end, EnhancedToggles* toggles) {
         toggles->texture16 = value;
     } else if (keyIs(begin, keyEnd, "kurtCompressed")) {
         toggles->kurtCompressed = value;
+    } else if (keyIs(begin, keyEnd, "enableLogging")) {
+        toggles->logging = value;
     } else if (keyIs(begin, keyEnd, "cap30Fps")) {
         toggles->cap30Fps = value;
     } else if (keyIs(begin, keyEnd, "movieHalfRate")) {
@@ -250,6 +252,8 @@ std::string writeEnhancedConfig(const EnhancedToggles& toggles) {
     out.append(size);
     // 3DS: present at 30 fps (render_types.h).
     appendToggle(&out, "cap30Fps", toggles.cap30Fps);
+    // 3DS: the log file, from the next boot (render_types.h).
+    appendToggle(&out, "enableLogging", toggles.logging);
     // 3DS: the movies' uploads at half rate (render_types.h).
     appendToggle(&out, "movieHalfRate", toggles.movieHalfRate);
     // 3DS: the sniper scope in 2D (render_types.h).
