@@ -370,5 +370,14 @@ struct MdkObject {
     TickedPose ticked_;
 };
 
+// The objects `o` points at (linked, leader, cow_target, attached), appended to
+// `out`: what keeps a removed object's slot alive (ScriptRuntime::reclaimRemoved).
+inline void objectFieldRefs(const MdkObject& o, std::vector<const MdkObject*>* out) {
+    if (o.linked != nullptr) out->push_back(o.linked);
+    if (o.leader != nullptr) out->push_back(o.leader);
+    if (o.cow_target != nullptr) out->push_back(o.cow_target);
+    if (o.attached != nullptr) out->push_back(o.attached);
+}
+
 } // namespace scripts
 } // namespace mdk

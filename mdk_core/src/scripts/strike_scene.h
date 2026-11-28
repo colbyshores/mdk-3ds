@@ -42,6 +42,8 @@ class ScriptRuntime;
 
 class StrikeScene {
 public:
+    // What its subject (an object outside the list) points at.
+    void objectRefs(std::vector<const MdkObject*>* out) const { objectFieldRefs(subject_, out); }
     // C# StrikeScene.Kind: Bones' plane, or Kurt's (event 51).
     enum Kind { Bones, Kurt };
     // C# StrikeScene.Plane: the plane with Bones in it, or the plane only (the dive).

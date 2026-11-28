@@ -1877,6 +1877,14 @@ int main(int argc, char** argv) {
                 // clock, so a 1/60 s call completes a script tick every second step
                 // while Kurt's physics stay at 60 Hz.
                 if (runtime) {
+                    // What this frontend holds between steps, for the runtime's
+                    // reclaim of removed objects (ScriptRuntime::outsideRefs).
+                    std::vector<const mdk::scripts::MdkObject*>& held = runtime->outsideRefs();
+                    held.clear();
+                    frameBlend.objectRefs(&held);
+                    sniperView.objectRefs(&held);
+                }
+                if (runtime) {
                     runtime->update(step);
                 }
                 if (runtime) {

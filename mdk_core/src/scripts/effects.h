@@ -35,6 +35,17 @@ class MdkObject;
 
 class Effects {
 public:
+    // The objects its live effects follow or wound (ScriptRuntime::reclaimRemoved).
+    // A pooled effect on the free list keeps its old owner, unread: not counted.
+    void objectRefs(std::vector<const MdkObject*>* out) const {
+        for (size_t i = 0; i < effects_.size(); i++) {
+            if (effects_[i]->owner != nullptr) out->push_back(effects_[i]->owner);
+        }
+        for (std::map<std::pair<MdkObject*, int32_t>, Effect*>::const_iterator it = wounds_.begin();
+             it != wounds_.end(); ++it) {
+            if (it->first.first != nullptr) out->push_back(it->first.first);
+        }
+    }
     enum class Kind {
         Wound,
         Drop,

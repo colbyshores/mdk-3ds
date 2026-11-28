@@ -155,7 +155,7 @@ std::string dumpTable(int level, int ticks, scripts::ScriptRuntime& runtime) {
              ticks, runtime.currentArena().c_str(), runtime.objectCount());
     out += line;
     int index = 0;
-    for (std::deque<scripts::MdkObject>::const_iterator it = runtime.objects().begin();
+    for (scripts::ObjectList::const_iterator it = runtime.objects().begin();
          it != runtime.objects().end(); ++it, ++index) {
         const scripts::MdkObject& o = *it;
         if (runtime.isRemoved(&o)) {
@@ -202,7 +202,7 @@ std::string dumpObjectPoses(int level, int ticks, scripts::ScriptRuntime& runtim
              runtime.objectCount());
     out += line;
     int index = 0;
-    for (std::deque<scripts::MdkObject>::const_iterator it = runtime.objects().begin();
+    for (scripts::ObjectList::const_iterator it = runtime.objects().begin();
          it != runtime.objects().end(); ++it, ++index) {
         const scripts::MdkObject& o = *it;
         if (runtime.isRemoved(&o)) {
@@ -252,7 +252,7 @@ std::string dumpObjectTransforms(int level, int ticks, scripts::ScriptRuntime& r
              runtime.objectCount());
     out += line;
     int index = 0;
-    for (std::deque<scripts::MdkObject>::const_iterator it = runtime.objects().begin();
+    for (scripts::ObjectList::const_iterator it = runtime.objects().begin();
          it != runtime.objects().end(); ++it, ++index) {
         const scripts::MdkObject& o = *it;
         if (runtime.isRemoved(&o)) {
@@ -300,7 +300,7 @@ std::string dumpRunner(int level, int ticks, const Vec3& kurt, scripts::ScriptRu
     for (int t = 1; t <= ticks; t++) {
         runtime.update(1.0f / 30.0f);
         int index = 0;
-        for (std::deque<scripts::MdkObject>::const_iterator it = runtime.objects().begin();
+        for (scripts::ObjectList::const_iterator it = runtime.objects().begin();
              it != runtime.objects().end(); ++it, ++index) {
             const scripts::MdkObject& o = *it;
             if (runtime.isRemoved(&o)) {
@@ -1260,7 +1260,7 @@ bool kurtFireDump(int level, int steps, const FireSchedule& plan, const MdkData&
         runtime.update(1.0f / 60.0f);
 
         int32_t ohp = 0;
-        const std::deque<scripts::MdkObject>& objects = runtime.objects();
+        const scripts::ObjectList& objects = runtime.objects();
         for (size_t i = 0; i < objects.size(); i++) {
             if (!objects[i].dead) {
                 ohp += objects[i].health;
@@ -1941,7 +1941,7 @@ bool kurtItemsDump(int level, int steps, const std::string& schedule, const MdkD
         int32_t ohp = 0;
         std::string thrown;
         std::string collected;
-        const std::deque<scripts::MdkObject>& objects = runtime.objects();
+        const scripts::ObjectList& objects = runtime.objects();
         for (size_t i = 0; i < objects.size(); i++) {
             const scripts::MdkObject& o = objects[i];
             if (o.dead) {
@@ -2536,6 +2536,23 @@ void sniperHudStep(SniperHudProbe* probe, const Player& player, scripts::ScriptR
     }
 }
 
+// A probe that keys objects by address pins every one it has seen, so the runtime's
+// reclaim of removed objects (ScriptRuntime::reclaimRemoved) never hands a seen address
+// to a new object. `clear` starts the list afresh.
+static void pinSeen(scripts::ScriptRuntime& runtime, const std::map<const scripts::MdkObject*, int>& seen,
+                    bool clear = true) {
+    if (clear) runtime.outsideRefs().clear();
+    for (std::map<const scripts::MdkObject*, int>::const_iterator it = seen.begin(); it != seen.end(); ++it)
+        runtime.outsideRefs().push_back(it->first);
+}
+static void pinSeen(scripts::ScriptRuntime& runtime,
+                    const std::map<const scripts::MdkObject*, std::string>& seen, bool clear = true) {
+    if (clear) runtime.outsideRefs().clear();
+    for (std::map<const scripts::MdkObject*, std::string>::const_iterator it = seen.begin();
+         it != seen.end(); ++it)
+        runtime.outsideRefs().push_back(it->first);
+}
+
 bool kurtRoundsDump(int level, int steps, const std::string& schedule, const MdkData& data,
                     const Bni* sprites, std::string* out, std::string* why, bool hud = false) {
     if (!sprites) {
@@ -2624,7 +2641,7 @@ bool kurtRoundsDump(int level, int steps, const std::string& schedule, const Mdk
                 continue;
             }
             // The deque's object with that number (the map holds const pointers into it).
-            const std::deque<scripts::MdkObject>& list = runtime.objects();
+            const scripts::ObjectList& list = runtime.objects();
             for (size_t o = 0; o < list.size(); o++) {
                 std::map<const scripts::MdkObject*, int>::iterator found = ids.find(&list[o]);
                 if (found != ids.end() && found->second == healths[i].id) {
@@ -2650,6 +2667,10 @@ bool kurtRoundsDump(int level, int steps, const std::string& schedule, const Mdk
             }
         }
         player.update(input, 1.0f / 60.0f);
+        // The probe keys objects by address: none it has seen is freed under it
+        // (a freed address comes back for the next object; ScriptRuntime::reclaimRemoved).
+        pinSeen(runtime, ids);
+        pinSeen(runtime, seen, false);
         runtime.update(1.0f / 60.0f);
 
         // In `hud` mode the rounds' lines are made but not kept: they number the objects
@@ -2702,7 +2723,7 @@ bool kurtRoundsDump(int level, int steps, const std::string& schedule, const Mdk
                      hexBits(r.watch).c_str(), visual.c_str());
             *lines += buffer;
         }
-        const std::deque<scripts::MdkObject>& objects = runtime.objects();
+        const scripts::ObjectList& objects = runtime.objects();
         for (size_t i = 0; i < objects.size(); i++) {
             const scripts::MdkObject& o = objects[i];
             if (o.dead) {
@@ -2907,7 +2928,7 @@ bool bulletHolesDump(int level, int steps, const std::string& schedule, const Md
         return next;
     };
     const auto objectNumbered = [&ids, &runtime](int wanted) -> scripts::MdkObject* {
-        std::deque<scripts::MdkObject>& list = runtime.objects();
+        scripts::ObjectList& list = runtime.objects();
         for (size_t o = 0; o < list.size(); o++) {
             std::map<const scripts::MdkObject*, int>::iterator found = ids.find(&list[o]);
             if (found != ids.end() && found->second == wanted) {
@@ -2978,10 +2999,14 @@ bool bulletHolesDump(int level, int steps, const std::string& schedule, const Md
             }
         }
         player.update(input, 1.0f / 60.0f);
+        // The probe keys objects by address: none it has seen is freed under it
+        // (a freed address comes back for the next object; ScriptRuntime::reclaimRemoved).
+        pinSeen(runtime, ids);
+        pinSeen(runtime, seen, false);
         runtime.update(1.0f / 60.0f);
 
         // Number every object the step made, in list order (the probe's Id pass).
-        const std::deque<scripts::MdkObject>& objects = runtime.objects();
+        const scripts::ObjectList& objects = runtime.objects();
         for (size_t i = 0; i < objects.size(); i++) {
             if (!objects[i].dead) {
                 id(&objects[i]);
@@ -3149,7 +3174,7 @@ bool kurtCorridorDump(int level, int steps, const std::string& at, const std::st
             if (unlocks[i] != step) {
                 continue;
             }
-            std::deque<scripts::MdkObject>& objects = runtime.objects();
+            scripts::ObjectList& objects = runtime.objects();
             for (size_t j = 0; j < objects.size(); j++) {
                 if (!objects[j].dead && (objects[j].flags & scripts::MdkObject::FlagDoor) != 0) {
                     objects[j].door_state &= ~0x40;
@@ -3443,7 +3468,7 @@ bool screenDump(int level, int steps, const std::string& schedule, const MdkData
         return next;
     };
     const auto objectNumbered = [&ids, &runtime](int wanted) -> scripts::MdkObject* {
-        std::deque<scripts::MdkObject>& list = runtime.objects();
+        scripts::ObjectList& list = runtime.objects();
         for (size_t o = 0; o < list.size(); o++) {
             std::map<const scripts::MdkObject*, int>::iterator found = ids.find(&list[o]);
             if (found != ids.end() && found->second == wanted) {
@@ -3524,12 +3549,15 @@ bool screenDump(int level, int steps, const std::string& schedule, const MdkData
             }
         }
         player.update(input, 1.0f / 60.0f);
+        // The probe keys objects by address: none it has seen is freed under it
+        // (a freed address comes back for the next object; ScriptRuntime::reclaimRemoved).
+        pinSeen(runtime, ids);
         runtime.update(1.0f / 60.0f);
         const float goal = runtime.cameraTrackTicks > 0
                                ? runtime.cameraTrackPitch
                                : levelData.arenaPitch(runtime.currentArena());
         follow.update(&camera, &space, player, goal, 1.0f / 60.0f, 4.0f / 3.0f);
-        const std::deque<scripts::MdkObject>& objects = runtime.objects();
+        const scripts::ObjectList& objects = runtime.objects();
         for (size_t i = 0; i < objects.size(); i++) {
             if (!objects[i].dead) {
                 id(&objects[i]);
@@ -3899,7 +3927,7 @@ bool cutsceneDump(int level, int steps, const std::string& schedule, const MdkDa
         int shown = 0;
         uint32_t hidden = 2166136261u;
         long long sum = 0;
-        const std::deque<scripts::MdkObject>& objects = runtime.objects();
+        const scripts::ObjectList& objects = runtime.objects();
         for (size_t i = 0; i < objects.size(); i++) {
             const scripts::MdkObject& obj = objects[i];
             if (runtime.isRemoved(&obj)) {
@@ -4160,13 +4188,17 @@ bool strikeDump(int level, int steps, const std::string& schedule, const MdkData
             }
         }
         player.update(input, 1.0f / 60.0f);
+        // The probe keys objects by address: none it has seen is freed under it
+        // (a freed address comes back for the next object; ScriptRuntime::reclaimRemoved).
+        pinSeen(runtime, ids);
+        pinSeen(runtime, seen, false);
         runtime.update(1.0f / 60.0f);
         if (step < show) {
             continue;
         }
 
         // The C#'s list holds no removed object: they are neither numbered nor printed.
-        const std::deque<scripts::MdkObject>& objects = runtime.objects();
+        const scripts::ObjectList& objects = runtime.objects();
         int live = 0;
         for (size_t i = 0; i < objects.size(); i++) {
             if (runtime.isRemoved(&objects[i])) {
@@ -4479,7 +4511,7 @@ bool kurtHazardsDump(int level, int steps, const std::string& schedule, const Md
         long long sy = 0;
         long long sz = 0;
         std::string watch;
-        const std::deque<scripts::MdkObject>& objects = runtime.objects();
+        const scripts::ObjectList& objects = runtime.objects();
         for (size_t i = 0; i < objects.size(); i++) {
             const scripts::MdkObject& o = objects[i];
             if (o.dead) {
@@ -4834,7 +4866,7 @@ bool kurtPlatformsDump(int level, int steps, const std::string& schedule, const 
         }
         const scripts::MdkObject& hits = runtime.getArenaState(runtime.currentArena()).hit_scripts;
         std::string near;
-        const std::deque<scripts::MdkObject>& objects = runtime.objects();
+        const scripts::ObjectList& objects = runtime.objects();
         for (size_t i = 0; i < objects.size(); i++) {
             const scripts::MdkObject& o = objects[i];
             solids::Footing footing;
@@ -4986,6 +5018,9 @@ bool kurtBlendDump(int level, int steps, const std::string& schedule,
                 }
             }
             player.update(input, kStep);
+            // What the blend holds between steps, as the frontends give it (outsideRefs).
+            runtime.outsideRefs().clear();
+            blend.objectRefs(&runtime.outsideRefs());
             runtime.update(kStep);
             blend.record(player, &runtime);
         }
@@ -5154,7 +5189,7 @@ bool kurtRideDump(int level, int steps, const std::string& schedule, const MdkDa
 
     // The probe's FirstOf: the first live object of that type, in list order.
     const auto firstOf = [&runtime](const std::string& type) -> scripts::MdkObject* {
-        std::deque<scripts::MdkObject>& objects = runtime.objects();
+        scripts::ObjectList& objects = runtime.objects();
         for (size_t i = 0; i < objects.size(); i++) {
             if (!objects[i].dead && objects[i].type_name == type) {
                 return &objects[i];
@@ -5203,6 +5238,9 @@ bool kurtRideDump(int level, int steps, const std::string& schedule, const MdkDa
             }
         }
         player.update(input, 1.0f / 60.0f);
+        // The probe reads walker after it is removed: it holds it (outsideRefs).
+        runtime.outsideRefs().clear();
+        if (walker != nullptr) runtime.outsideRefs().push_back(walker);
         runtime.update(1.0f / 60.0f);
         // The arena's rest pitch, not camera_track's: see the probe (opcode 203's atan2 is
         // the LUT's here, a ULP or two off MathF.Atan2, and the eased pitch carries it).
@@ -5210,7 +5248,7 @@ bool kurtRideDump(int level, int steps, const std::string& schedule, const MdkDa
                       1.0f / 60.0f, 4.0f / 3.0f);
 
         if (walker == nullptr) {
-            const std::deque<scripts::MdkObject>& objects = runtime.objects();
+            const scripts::ObjectList& objects = runtime.objects();
             for (size_t i = 0; i < objects.size() && walker == nullptr; i++) {
                 if (objects[i].type_name == "XD2" || objects[i].type_name == "XD") {
                     walker = &objects[i];
@@ -5405,7 +5443,7 @@ bool kurtBoardDump(int level, int steps, const std::string& schedule, const MdkD
     Camera camera;
 
     const auto firstOf = [&runtime](const std::string& type) -> scripts::MdkObject* {
-        std::deque<scripts::MdkObject>& objects = runtime.objects();
+        scripts::ObjectList& objects = runtime.objects();
         for (size_t i = 0; i < objects.size(); i++) {
             if (!objects[i].dead && objects[i].type_name == type) {
                 return &objects[i];
@@ -5465,13 +5503,16 @@ bool kurtBoardDump(int level, int steps, const std::string& schedule, const MdkD
             }
         }
         player.update(input, 1.0f / 60.0f);
+        // The probe reads board after it is removed: it holds it (outsideRefs).
+        runtime.outsideRefs().clear();
+        if (board != nullptr) runtime.outsideRefs().push_back(board);
         runtime.update(1.0f / 60.0f);
         follow.update(&camera, &space, player, levelData.arenaPitch(runtime.currentArena()),
                       1.0f / 60.0f, 4.0f / 3.0f);
         space.setSolid(runtime.solidArenas());
 
         if (board == nullptr) {
-            const std::deque<scripts::MdkObject>& objects = runtime.objects();
+            const scripts::ObjectList& objects = runtime.objects();
             for (size_t i = 0; i < objects.size() && board == nullptr; i++) {
                 if (isBoard(objects[i].type_name)) {
                     board = &objects[i];
@@ -5744,7 +5785,7 @@ bool kurtBomberDump(int level, int steps, const std::string& schedule, const Mdk
     *out = "level=" + std::to_string(level) + " steps=" + std::to_string(steps) +
            " seed=1 schedule=" + schedule + "\n";
     const auto p64 = [](float v) { return (int)std::floor(v * 64.0f); };
-    std::deque<scripts::MdkObject>& objects = runtime.objects();
+    scripts::ObjectList& objects = runtime.objects();
     const scripts::MdkObject* xe = nullptr;
     bool boarded = false;
     std::vector<CanvasQuad> quads;
@@ -5793,6 +5834,9 @@ bool kurtBomberDump(int level, int steps, const std::string& schedule, const Mdk
             }
         }
         player.update(input, 1.0f / 60.0f);
+        // The probe reads xe after it is removed: it holds it (outsideRefs).
+        runtime.outsideRefs().clear();
+        if (xe != nullptr) runtime.outsideRefs().push_back(xe);
         runtime.update(1.0f / 60.0f);
         // The arena's rest pitch (see the rides dump on camera_track); LookDown ignores it.
         follow.update(&camera, &space, player, levelData.arenaPitch(runtime.currentArena()),
@@ -6951,7 +6995,7 @@ std::string dumpObjectLayout(int level, int ticks, LevelData& levelData,
              runtime.objectCount());
     out += line;
     int index = 0;
-    for (std::deque<scripts::MdkObject>::const_iterator it = runtime.objects().begin();
+    for (scripts::ObjectList::const_iterator it = runtime.objects().begin();
          it != runtime.objects().end(); ++it, ++index) {
         const scripts::MdkObject& o = *it;
         if (runtime.isRemoved(&o)) {
@@ -7127,7 +7171,7 @@ std::string dumpObjectBlend(int level, int ticks, scripts::ScriptRuntime& runtim
              ticks, runtime.objectCount(), alphaCount);
     out += line;
     int index = 0;
-    for (std::deque<scripts::MdkObject>::const_iterator it = runtime.objects().begin();
+    for (scripts::ObjectList::const_iterator it = runtime.objects().begin();
          it != runtime.objects().end(); ++it, ++index) {
         const scripts::MdkObject& o = *it;
         if (runtime.isRemoved(&o)) {
@@ -7296,7 +7340,7 @@ std::string dumpObjectDraw(int level, int ticks, LevelData& levelData,
     out += line;
 
     int index = 0;
-    for (std::deque<scripts::MdkObject>::const_iterator it = runtime.objects().begin();
+    for (scripts::ObjectList::const_iterator it = runtime.objects().begin();
          it != runtime.objects().end(); ++it, ++index) {
         const scripts::MdkObject& o = *it;
         if (runtime.isRemoved(&o)) {
@@ -7385,7 +7429,7 @@ std::string dumpStreamBound(int level, int ticks, LevelData& levelData,
     // chosen against: each one refuses a different set.
     std::vector<std::pair<int, const scripts::MdkObject*> > picks;
     int index = 0;
-    for (std::deque<scripts::MdkObject>::const_iterator it = runtime.objects().begin();
+    for (scripts::ObjectList::const_iterator it = runtime.objects().begin();
          it != runtime.objects().end(); ++it, ++index) {
         const scripts::MdkObject& o = *it;
         if (runtime.isRemoved(&o)) {
@@ -7519,7 +7563,7 @@ std::string dumpScript(int level, int ticks, scripts::ScriptRuntime& runtime) {
     int alienIndex = -1;
     {
         int ai = 0;
-        for (std::deque<scripts::MdkObject>::const_iterator it = runtime.objects().begin();
+        for (scripts::ObjectList::const_iterator it = runtime.objects().begin();
              it != runtime.objects().end(); ++it) {
             if (runtime.isRemoved(&(*it))) {
                 continue;
@@ -7583,7 +7627,7 @@ std::string dumpScript(int level, int ticks, scripts::ScriptRuntime& runtime) {
         out += "\n";
     }
     int index = 0;
-    for (std::deque<scripts::MdkObject>::const_iterator it = runtime.objects().begin();
+    for (scripts::ObjectList::const_iterator it = runtime.objects().begin();
          it != runtime.objects().end(); ++it, ++index) {
         const scripts::MdkObject& o = *it;
         if (runtime.isRemoved(&o)) {
@@ -11443,7 +11487,7 @@ int main(int argc, char** argv) {
                     int checked = 0;
                     const float expectedZ[2] = {126.9644f, 126.9500f};
                     int xi = 0;
-                    for (std::deque<scripts::MdkObject>::const_iterator it = runtime.objects().begin();
+                    for (scripts::ObjectList::const_iterator it = runtime.objects().begin();
                          it != runtime.objects().end(); ++it) {
                         if (it->type_name != "XG") {
                             continue;
@@ -11502,7 +11546,7 @@ int main(int argc, char** argv) {
                     const float expectedYaw[2] = {84.0f, 84.5768f};
                     int xi = 0;
                     int seen = 0;
-                    for (std::deque<scripts::MdkObject>::const_iterator it = runtime.objects().begin();
+                    for (scripts::ObjectList::const_iterator it = runtime.objects().begin();
                          it != runtime.objects().end() && xi < 2; ++it) {
                         if (it->type_name != "XG" || seen++ == 0) {
                             continue;
@@ -11527,7 +11571,7 @@ int main(int argc, char** argv) {
                     const float xdPos[3] = {18.0663f, 115.0070f, 11.9600f};
                     const float xdYaw = 6.0f;
                     bool xdFound = false;
-                    for (std::deque<scripts::MdkObject>::const_iterator it = runtime.objects().begin();
+                    for (scripts::ObjectList::const_iterator it = runtime.objects().begin();
                          it != runtime.objects().end(); ++it) {
                         if (it->type_name != "XD" || it->position.x <= 0.0f) {
                             continue;
@@ -11577,7 +11621,7 @@ int main(int argc, char** argv) {
                         runtime.update(1.0f / 30.0f);
                     }
                     bool found = false;
-                    for (std::deque<scripts::MdkObject>::const_iterator it = runtime.objects().begin();
+                    for (scripts::ObjectList::const_iterator it = runtime.objects().begin();
                          it != runtime.objects().end(); ++it) {
                         if (it->type_name != "SW_H01") {
                             continue;

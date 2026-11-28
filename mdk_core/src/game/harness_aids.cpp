@@ -174,7 +174,7 @@ void harnessAidsStep(HarnessAids* aids, Player* player, scripts::ScriptRuntime* 
             if (aids->unlocks[i] != aids->stepsTaken) {
                 continue;
             }
-            std::deque<scripts::MdkObject>& objects = runtime->objects();
+            scripts::ObjectList& objects = runtime->objects();
             int freed = 0;
             for (size_t j = 0; j < objects.size(); j++) {
                 if (!objects[j].dead && (objects[j].flags & scripts::MdkObject::FlagDoor) != 0 &&
@@ -203,7 +203,7 @@ void harnessAidsStep(HarnessAids* aids, Player* player, scripts::ScriptRuntime* 
     // The nearest live one of the model in Kurt's arena; rideable, but for a
     // walker (RideWalker makes it so, as the C#'s --ride).
     const std::string& arena = runtime->currentArena();
-    std::deque<scripts::MdkObject>& objects = runtime->objects();
+    scripts::ObjectList& objects = runtime->objects();
     scripts::MdkObject* best = nullptr;
     float bestDistance = 0.0f;
     for (size_t i = 0; i < objects.size(); i++) {

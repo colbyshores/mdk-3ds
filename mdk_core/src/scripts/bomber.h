@@ -23,6 +23,8 @@
 
 #include <stdint.h>
 
+#include <vector>
+
 #include "render/render_types.h"
 
 namespace mdk {
@@ -36,6 +38,10 @@ struct MdkObject;
 
 class Bomber {
 public:
+    // The XE it flies, if any (ScriptRuntime::reclaimRemoved).
+    void objectRefs(std::vector<const MdkObject*>* out) const {
+        if (xe_ != nullptr) out->push_back(xe_);
+    }
     // C# Bomber.CursorCentre (Bomber.cs:23): the cursor starts at the 600×360
     // view's centre.
     static constexpr float kCursorCentreX = 300.0f;

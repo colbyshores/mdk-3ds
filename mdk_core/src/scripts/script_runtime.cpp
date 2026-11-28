@@ -418,10 +418,10 @@ void ScriptRuntime::update(float delta) {
         // The C# snapshots every object's pose before the tick runs
         // (ScriptRuntime.cs:383-386), because the frames until the next tick are
         // drawn from here to there. It walks its live Objects list; the port keeps
-        // removed objects in the deque for the pointers other objects hold, and
+        // removed objects in its list while anything points at them, and
         // snapshotting one that is not drawn costs a pose copy and changes nothing
         // — the snapshot of a removed object is never read.
-        for (std::deque<MdkObject>::iterator it = objects_.begin(); it != objects_.end(); ++it) {
+        for (ObjectList::iterator it = objects_.begin(); it != objects_.end(); ++it) {
             it->remember();
         }
         if (probeClock != nullptr) {

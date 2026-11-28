@@ -2339,6 +2339,14 @@ int main(int argc, char** argv) {
                 // 1/30-second clock, so this 1/60-second call completes a
                 // script tick every second step.
                 if (runtime) {
+                    // What this frontend holds between steps, for the runtime's
+                    // reclaim of removed objects (ScriptRuntime::outsideRefs).
+                    std::vector<const mdk::scripts::MdkObject*>& held = runtime->outsideRefs();
+                    held.clear();
+                    frameBlend.objectRefs(&held);
+                    sniperView.objectRefs(&held);
+                }
+                if (runtime) {
                     runtime->update(kStep);
                 }
                 if (runtime) {

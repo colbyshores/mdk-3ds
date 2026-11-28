@@ -54,6 +54,7 @@
 #include "scripts/fans.h"
 #include "scripts/game_stats.h"
 #include "scripts/object.h"
+#include "scripts/object_list.h"
 #include "scripts/rides.h"
 #include "scripts/script_vm.h"
 #include "scripts/sniper_rounds.h"
@@ -197,10 +198,10 @@ public:
 
     // ---- The seam the VM calls ----
     Random& rng() { return rng_; }
-    const std::deque<MdkObject>& objects() const { return objects_; }
+    const ObjectList& objects() const { return objects_; }
     // The mutable list: the objects the scripts make (the chain links of
     // spawn_chain) are read and changed through it.
-    std::deque<MdkObject>& objects() { return objects_; }
+    ObjectList& objects() { return objects_; }
     ArenaState& getArenaState(const std::string& arena);
     MdkObject* spawn(MdkObject* parent, const std::string& type, const Vec3& position, float yaw,
                      int32_t instance, int32_t script, bool flagged);
@@ -1004,6 +1005,19 @@ public:
     int32_t tickCount() const { return tickCount_; }
     // The C# Objects.Count: the objects minus the removed ones.
     int32_t objectCount() const { return (int32_t)objects_.size() - (int32_t)removed_.size(); }
+
+    // REMOVED OBJECTS ARE FREED ONCE NOTHING POINTS AT THEM (scripts/object_list.h;
+    // upstream holds them by shared_ptr). runTick does it first, between steps:
+    // every removed object that no object (live or removed), no arena controller,
+    // no runtime field, not Kurt (Player::objectRefs) and nothing in
+    // outsideRefs() points at is freed; the rest keep their order and addresses.
+    // Returns how many it freed.
+    int32_t reclaimRemoved();
+    // What the FRONTEND holds between steps and the runtime cannot see -- the
+    // frame blend's carriers, the sniper view's loaded rounds
+    // (FrameBlend/SniperView::objectRefs). The frontend refills it before each
+    // frame's steps; a run without a frontend leaves it empty.
+    std::vector<const MdkObject*>& outsideRefs() { return outsideRefs_; }
     // Diagnostic: opcodes the scripts reached that this VM does not implement yet.
     const std::vector<std::pair<int32_t, int32_t>>& unimplemented() const {
         return vm_.unimplemented();
@@ -1381,9 +1395,15 @@ private:
     std::vector<PartBox> blockingParts_;
     std::vector<PartBox> hazardParts_;
 
-    std::deque<MdkObject> objects_;
-    // The removed (C# Objects.Remove) objects, still in their deque slots.
+    ObjectList objects_;
+    // The removed (C# Objects.Remove) objects still in the list: something may point at
+    // them (reclaimRemoved frees the others).
     std::vector<MdkObject*> removed_;
+    // reclaimRemoved's lists, reused so a reclaim does not grow containers.
+    std::vector<const MdkObject*> reclaimKept_;
+    std::vector<const MdkObject*> outsideRefs_;
+    size_t reclaimSeen_ = 0;   // removed_'s size after runTick's last reclaim
+    std::vector<const MdkObject*> reclaimFreed_;
     std::vector<ScriptMessage> messages_;
     std::map<std::string, ArenaState> arenas_;
     std::map<std::string, formats::Model> modelCache_;  // global models, stable addresses

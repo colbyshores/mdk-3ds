@@ -368,7 +368,7 @@ void ScriptRuntime::turnAndJump(MdkObject* obj, float rate) {
 // object-list order; this one does the same.
 void ScriptRuntime::chainLinks(const MdkObject* leader) {
     chainLinks_.clear();
-    for (std::deque<MdkObject>::iterator it = objects_.begin(); it != objects_.end(); ++it) {
+    for (ObjectList::iterator it = objects_.begin(); it != objects_.end(); ++it) {
         MdkObject& other = *it;
         if (other.dead || other.leader != leader) {
             continue;

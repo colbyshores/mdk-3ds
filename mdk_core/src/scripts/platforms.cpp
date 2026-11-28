@@ -96,7 +96,7 @@ const std::vector<solids::Solid>& ScriptRuntime::solidsWithin(const formats::Box
     // C# SolidsWithin (ScriptRuntime.cs:2725-2751), in its order: the objects in list
     // order, each visible, unlocked part's world box.
     solidsWithin_.clear();
-    for (std::deque<MdkObject>::iterator it = objects_.begin(); it != objects_.end(); ++it) {
+    for (ObjectList::iterator it = objects_.begin(); it != objects_.end(); ++it) {
         MdkObject* obj = &(*it);
         solids::Footing footing;
         if (obj->dead || obj->arena != currentArena_ || obj->health == 0 || obj->model == nullptr ||
@@ -182,7 +182,7 @@ Vec3 ScriptRuntime::clipView(const Vec3& from, const Vec3& to) {
     const int32_t kBlocks = 0x1000000;
     const int32_t kIgnored = MdkObject::FlagNotSolid | MdkObject::FlagNotSolid2;
     Vec3 end = to;
-    for (std::deque<MdkObject>::iterator it = objects_.begin(); it != objects_.end(); ++it) {
+    for (ObjectList::iterator it = objects_.begin(); it != objects_.end(); ++it) {
         const MdkObject* obj = &(*it);
         if (obj->dead || obj->health == 0 || obj->arena != currentArena_ || obj->model == nullptr ||
             (obj->flags & kBlocks) == 0 || (obj->flags & kIgnored) != 0) {

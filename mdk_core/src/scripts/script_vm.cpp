@@ -497,10 +497,10 @@ void ScriptVm::commandObjects(MdkObject* obj, const Instruction& ins) {
 // (case-insensitively, as the C# Is), alive for if_count_alive or commandable for
 // if_count_objects.
 int32_t ScriptVm::countOthers(MdkObject* obj, const ScriptValue& type, bool alive) {
-    const std::deque<MdkObject>& objects = runtime_.objects();
+    const ObjectList& objects = runtime_.objects();
     const std::string typeName = strval(type);
     int32_t count = 0;
-    for (std::deque<MdkObject>::const_iterator it = objects.begin(); it != objects.end(); ++it) {
+    for (ObjectList::const_iterator it = objects.begin(); it != objects.end(); ++it) {
         const MdkObject& other = *it;
         if (&other == obj || other.dead || other.arena != obj->arena ||
             !iequals(other.type_name, typeName)) {
@@ -1968,8 +1968,8 @@ int32_t ScriptVm::execute(MdkObject* obj, const Instruction& ins) {
             }
             const int32_t mode = ival(op(ins, 2));
             bool insideAny = false;
-            const std::deque<MdkObject>& objects = runtime_.objects();
-            for (std::deque<MdkObject>::const_iterator it = objects.begin(); it != objects.end(); ++it) {
+            const ObjectList& objects = runtime_.objects();
+            for (ObjectList::const_iterator it = objects.begin(); it != objects.end(); ++it) {
                 const MdkObject& other = *it;
                 // The C# InBox tests every object of the arena and type — the
                 // sender included, when it matches.
@@ -2326,8 +2326,8 @@ int32_t ScriptVm::execute(MdkObject* obj, const Instruction& ins) {
         }
         case 204: {  // avoid_objects: turn away from the first solid object it overlaps
             const formats::Box box = runtime_.worldBounds(obj);
-            const std::deque<MdkObject>& objects = runtime_.objects();
-            for (std::deque<MdkObject>::const_iterator it = objects.begin(); it != objects.end();
+            const ObjectList& objects = runtime_.objects();
+            for (ObjectList::const_iterator it = objects.begin(); it != objects.end();
                  ++it) {
                 const MdkObject& other = *it;
                 if (&other == obj || other.dead || other.arena != obj->arena) {
