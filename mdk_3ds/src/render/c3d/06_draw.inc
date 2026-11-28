@@ -189,9 +189,11 @@ static void buildStage0Variants(RendererC3D* r) {
 // camera, and texture unit 0 looks that direction up in the cube made at level
 // load for the draw's row shift. Stage 0 replaces the colour with the cube's
 // texel (RGB565: alpha 1, never cut), no light, no haze, nearest (the oracle's
-// mirror has neither filter nor chain). Without the programs, the cube or the
-// mirrors toggle (enableMirrors off: skipped, as on Linux), the draw is skipped
-// -- a hole, never the white placeholder.
+// mirror has neither filter nor chain). Without the programs or the cube, or
+// with the mirrors toggle off (enableMirrors), this returns false and the caller
+// draws the mirror through the general path: the resolver's flat white surface,
+// the pre-mirror look. Owner 2026-11-27: "turn on and off mirrors (off being
+// white panels)" -- never a see-through hole.
 static bool prepareMirror(RendererC3D* r, const mdk::MeshDraw* draw, PreparedDraw* out) {
     if (!r->toggles.enableMirrors || !r->mirrorReady ||
         draw->primitive != mdk::Primitive::Triangles || (draw->vertex_count % 3) != 0) {
@@ -203,7 +205,7 @@ static bool prepareMirror(RendererC3D* r, const mdk::MeshDraw* draw, PreparedDra
         if (!r->mirrorMissingLogged) {
             r->mirrorMissingLogged = true;
             mdk::log3dsPrintf("mirror: no cube for row shift %.0f (%d made) -- its draws are "
-                              "skipped", (double)draw->material.row_shift,
+                              "drawn white", (double)draw->material.row_shift,
                               (int)r->mirrorCubeCount);
         }
         return false;
@@ -276,8 +278,16 @@ static bool prepareDraw(RendererC3D* r, const mdk::MeshDraw* draw, PreparedDraw*
     out->draw = draw;
     out->meshIndex = draw->mesh;
     out->vertCount = draw->vertex_count;
+    // A mirror the cube path cannot draw (toggle off, no cube, no program) falls
+    // through to the general path below and is drawn as its flat white surface.
+    // Mirror lines have no colour (upstream LevelView): skipped either way.
     if (draw->material.pass == mdk::Pass::Mirror) {
-        return prepareMirror(r, draw, out);
+        if (draw->primitive != mdk::Primitive::Triangles || (draw->vertex_count % 3) != 0) {
+            return false;
+        }
+        if (prepareMirror(r, draw, out)) {
+            return true;
+        }
     }
 
     if ((renderDebugFlags() & kRenderDebugUvLog) && r->frame == 30 && mesh.data != nullptr &&

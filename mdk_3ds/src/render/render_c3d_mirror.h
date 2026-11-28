@@ -12,9 +12,10 @@
 //
 // A mirror draw samples the cube of its row shift, or the nearest made one (a
 // model's value no arena uses: pica::mirrorCubeFor). With no cube at all, or
-// with the mirrors toggle off (Enhanced Mode enableMirrors, as the Linux
-// backend reads it), it is SKIPPED -- never drawn as its placeholder material,
-// the resolver's white (the owner's "white panels", 2026-11-27).
+// with the mirrors toggle off (Enhanced Mode enableMirrors), it is drawn as its
+// placeholder material, the resolver's flat white -- the owner's choice for OFF
+// (2026-11-27: "off being white panels"), never a see-through hole. Mirror
+// lines have no colour and are skipped either way.
 // ============================================================================
 
 #include <stdint.h>
