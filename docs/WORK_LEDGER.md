@@ -5704,3 +5704,17 @@ What is worse, plainly:
 - **Not verified:** the New 3DS; LEVEL3/5/8 baked cubes on hardware (host-decoded only for
   LEVEL6); the stale-file fallback on hardware (host-tested header refusals only).
 - **Commit:** this one.
+
+## 2026-11-27 -- 3DS: MIRRORS off draws the white panels, not see-through holes (branch fix/3ds-mirrors-off-white)
+
+- **What:** `prepareDraw` sends a mirror the cube path cannot draw (toggle off, no cube, no
+  program) through the general path, which draws the resolver's flat white surface; mirror
+  lines stay skipped (upstream draws no colour for them). Comments in 06_draw.inc and
+  render_c3d_mirror.h and the LEVEL6 checklist item updated.
+- **Why:** owner, 2026-11-27: "ensure that I can turn on and off mirrors (off being white
+  panels)" -- to A/B the mirror panorama against the pre-fix look in the same spot.
+- **Evidence:** 3DS player build 0 compiler warnings, uploaded to the owner's New 3DS as
+  /3ds/mdk.3dsx (243,544,036 bytes, md5 a959e215). Full checks on the branch: Linux 0 warnings,
+  tests/scripts 1023 PASS 0 FAIL, tests/formats 200,944 / 0, check.sh ALL GATES PASSED.
+- **Not verified:** MIRRORS off has not been run on a console or in the emulator; the owner's
+  test is the first.

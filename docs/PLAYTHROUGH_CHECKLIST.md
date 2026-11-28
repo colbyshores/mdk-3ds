@@ -179,7 +179,7 @@ its fall; run the **Every fall** list (under "Every level") on at least one.
   - Right: each panel shows the level's second (dark, green-lit) panorama in
     the direction you look through it, sliding as the camera moves; neighbouring
     tiles show it a little higher or lower (MIRRLOW...MIRRHIGH). Both eyes, with
-    lighting on and off. MIRRORS off: the panels are not drawn at all (as on PC).
+    lighting on and off. MIRRORS off: the panels are drawn flat white (the pre-mirror look; owner 2026-11-27), never see-through.
   - Wrong: plain white panels (the old placeholder), black panels, a picture
     that does not move with the camera, or a picture upside down or swapped
     between floor and walls. Log: `mirror: 5 of 5 cubes (...), 5 baked 512x512 ETC1`
