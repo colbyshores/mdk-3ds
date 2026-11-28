@@ -240,6 +240,12 @@ bool arenaSceneTriangleFirsts(const formats::Arena* arena, std::vector<int32_t>*
 // Group 0 (the rest of the arena) never changes and is always drawn.
 bool arenaBatchVisible(const formats::Arena* arena, const ArenaBatch& batch);
 
+// The highest depth layer computeArenaDepthLayers gives: 15, where upstream's
+// Layers::Highest is 3 (docs/DIVERGENCES.md D9; the reason is at its use in
+// arena_scene.cpp). Whatever keeps one slot a layer is sized from this
+// (KurtSprite::kMarkRuns).
+const int32_t kArenaHighestLayer = 15;
+
 // Computes the depth layer of every triangle in `triangleIndices`.
 //
 // This is the shared geometry half of the C# Layers.Of

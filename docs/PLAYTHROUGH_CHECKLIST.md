@@ -202,6 +202,14 @@ its fall; run the **Every fall** list (under "Every level") on at least one.
     Kurt down. The room is **harder** than before (it used to hang still).
   - Wrong: hangs still, no rope, rope detached from the bob, rope too thick or
     missing in one eye.
+- [ ] **The pyramid's corners in the mirror room** -- fix/3ds-coplanar-fight (D9)
+  - Where: OLYM_7, the stepped pyramid in the middle; walk round its base and
+    look at the slanted corner faces (north-east, north-west).
+  - Right: a thin dark sliver lies on each corner's mirror panel, steady while
+    Kurt moves. The box tops are grey glass over the mirror with the panorama's
+    stars showing through, and the thin bright lines across a row of boxes are
+    the gaps between them: both are the level, steady, the same on the PC.
+  - Wrong: the sliver comes and goes, or speckles, as the camera moves.
 - [ ] **Steep slope** -- 49db95d9 (upstream 3f9315c5)
   - Where: OLYM_8 slope, run downhill.
   - Right: Kurt keeps running. Wrong: keeps dropping into the fall animation.
@@ -289,6 +297,11 @@ its fall; run the **Every fall** list (under "Every level") on at least one.
 - [ ] **Decals: flat panels** -- 2315ec29
   - Where: MUSE_3 / MUSE_4 flat-colour panels.
   - Right: steady. Wrong: flicker.
+- [ ] **The dark ring on the glass floor** -- fix/3ds-coplanar-fight (D9)
+  - Where: MUSE_4, the big glass floor (stand on it and look across).
+  - Right: the dark ring pattern is whole and steady.
+  - Wrong: pieces of the ring missing, cut along straight lines, or flickering
+    as the camera moves (before: the ring was in pieces on the PC too).
 - [ ] **Re-entering MUSE_1** -- d71b8904 (effects warm restarts)
   - Where: leave MUSE_1, come back later.
   - Right: drops and trails appear with no hitch (was a 238 ms frame, now 73 ms).

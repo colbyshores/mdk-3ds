@@ -256,9 +256,56 @@ docs/DIVERGENCES.md").
 - **Visible:** yes, by design. Upstream's and the C#'s pictures differ wherever a wall or ledge
   cut him.
 
+## D9. The depth layers past upstream's cap (a deliberate divergence)
+
+Like D8, a **deliberate departure from upstream**, in its own commit (SPEC.md §15.1), made on
+the owner's direction of 2026-11-27 for coplanar geometry: "if 2 pieces of geometry are
+occupying the same space, do this" -- one rule, everywhere.
+
+- **What upstream does.** `origin/main` 367cc6fc `src/game/level/Layers.h`: a triangle
+  overlapping bigger ones of its plane is one layer above the highest of them, and
+  `Highest = 3` caps it ("the pull towards the eye stays small"). The renderer draws a layer
+  1/256 of the eye's distance nearer (`engine/render/DepthPull.h`). This port's
+  `mdk_core/src/render/arena_scene.cpp` was the same (`kHighestLayer = 3`).
+- **What the cap does.** Where a level stacks more than four triangles on one plane, every
+  triangle past the cap gets the cap's layer, the same as the one it lies on: two surfaces at
+  one depth, and the depth test picks the winner from rounding and draw order. Measured over
+  every arena of LEVEL3-8 (overlapping same-facing triangles of one plane on one layer):
+
+  | arena | overlap on one layer (sq units) | layers the stack needs |
+  |---|---:|---:|
+  | LEVEL5 MUSE_4 (the glass floor, z -1622) | 8,538.7 | 9 |
+  | LEVEL6 OLYM_7 (the pyramid's corners) | 118.3 | 4 |
+  | LEVEL5 MUSE_3 | 47.0 | 4 |
+  | LEVEL8 GUNT_5 | 10.7 | 4 |
+
+  7,512 of the 8,715 square units are between different materials. The corridors
+  (`LEVELnO.SNI`) were swept by the review of this change: LEVEL6's COLYM_7 has 4.9 square
+  units on one layer (14 pairs, different materials) and needs layer 5. No other arena or
+  corridor has any. (The review's own sweep gives 8,542.6 for MUSE_4: a different overlap
+  threshold, within 0.05%.)
+- **What this port does now.** `kArenaHighestLayer = 15` (`render/arena_scene.h`): the stack
+  rule with no cap the levels reach. The layers of every triangle that was below the cap are
+  the same, and so is the pull per layer. Kurt's marks (D8) are kept a run per layer, opaque
+  and glass: `KurtSprite::kMarkRuns` follows the bound (it was 8, for four layers).
+- **Visible:** yes, in those four arenas, on both targets (looked at on this port's Linux
+  build before and after; upstream's binary was not run, its rule is the "before"). LEVEL5
+  MUSE_4: the dark ring on the glass floor is whole (before: cut into pieces by the panes it
+  lies on). LEVEL6 OLYM_7: the dark slivers at the pyramid's corners are drawn on the mirror
+  panels they lie on (before: the mirror was drawn over them).
+- **The price.** A layer-9 triangle is drawn 3.5% of its distance nearer in depth (layer 3:
+  1.2%). Its place on screen does not move; what can change is the bottom edge of something
+  standing on it, hidden where the pulled surface comes in front: about 0.035 x distance x
+  sin(view angle) units high (an estimate from the pull's geometry, not a measurement) -- under
+  0.2 units 20 units away at a 15 degree view, a twentieth of Kurt's height. Kurt himself is
+  drawn over his own floor (D8). Only MUSE_4 (to 9) and COLYM_7 (to 5) go past layer 4.
+- **Not looked at.** The Linux enhanced look's sun shadow pass pulls a layered caster towards
+  the camera too (`mdk_linux/src/render/vulkan/11_shadow_post.inc`), so MUSE_4's ring casts
+  from up to three times further off its floor than before.
+
 ## What is left
 
 Nothing in this list is an unexplained divergence. D1, D2, D4, D6 and D5's spin creation are
-accepted rounding. D8 is a deliberate, owner-decided divergence from upstream. D3 and D7 were fixed by package 8. D5 is fixed here. Should the owner revisit
+accepted rounding. D8 and D9 are deliberate, owner-directed divergences from upstream. D3 and D7 were fixed by package 8. D5 is fixed here. Should the owner revisit
 the trig table, D1 and D4 both close with the one line in `Player::facing()`. D2 needs its own
 one-line `fmaf`.

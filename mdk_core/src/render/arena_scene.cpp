@@ -16,8 +16,23 @@ namespace mdk {
 
 namespace {
 
-// The C# Layers.cs constants.
-const int32_t kHighestLayer = 3;
+// The C# Layers.cs constants, except the highest layer.
+//
+// THE HIGHEST LAYER IS 15, NOT UPSTREAM'S 3 (docs/DIVERGENCES.md D9). The rule
+// for two pieces of geometry in the same place is one rule: of two overlapping
+// triangles of a plane, the smaller is a layer above the bigger, and the
+// renderer draws a layer nearer in depth (render/depth_pull.h). A cap breaks
+// that rule exactly where the level stacks deepest: every triangle past the cap
+// shares the cap's layer with what it lies on, the two have the same depth, and
+// the depth test picks a winner per pixel from rounding -- on every backend,
+// upstream's included. The retail levels stack up to 10 deep (LEVEL5 MUSE_4's
+// glass floor: layers to 9; LEVEL6's corridor COLYM_7: to 5; LEVEL6 OLYM_7,
+// LEVEL5 MUSE_3 and LEVEL8 GUNT_5: to 4), and at 3 that left about 8,720 square
+// units of overlapping triangles on one layer, about 7,500 of them between
+// different materials. 15 is above anything the levels hold; it is a bound,
+// not a rule, so a broken arena cannot ask for a pull that turns a surface
+// inside out (15/256 of the eye's distance).
+const int32_t kHighestLayer = kArenaHighestLayer;
 const float kPlaneSteps = 64.0f;
 const float kMinOverlap = 1.0e-3f;
 const int32_t kTriangleCorners = 3;
