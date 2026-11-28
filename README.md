@@ -190,11 +190,13 @@ original MDK, whose installed data files the port loads.
 
 ## Contributors
 
+- [Marek Draškaba](https://github.com/nautilusbits/mdk-sdl): original C# port.
 - [agrofubris](https://github.com/agrofubris): stereo 3D (C# port).
 
 ## Licence
 
-Copyright © 2026 Marek Draškaba.
+Copyright © 2026 Colby Shores.
+Original C# port copyright © 2026 Marek Draškaba.
 
 This program is free software: you can redistribute it and/or modify it
 under the terms of the **GNU General Public License, version 3** as
