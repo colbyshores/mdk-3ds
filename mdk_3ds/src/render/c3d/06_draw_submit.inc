@@ -246,23 +246,27 @@ static void drawRecorded(RendererC3D* r, const PreparedDraw* p) {
     // screen, nearer in depth. Without it the two are at the same depth and the
     // LEQUAL test picks a winner per pixel from rounding, which flickers as the
     // camera moves (and the batch order puts some details BEFORE their wall).
-    // The Vulkan backend applies the same matrix (12_draw.inc). Only layered
-    // draws pay it: one or two 4x4 multiplies and one uniform write each.
+    // The Vulkan backend applies the oracle's matrix (12_draw.inc); this backend
+    // applies the same depth as one constant on the draw's z column, which keeps
+    // its corners where the unpulled draws put theirs (pica::depthPullOffset).
+    // Only layered draws pay it: at most one 4x4 multiply and one uniform write.
     float composed[16];
     const float* upload = r->eyeVp;
     if (overlay) {
         upload = draw->world;
     } else if (draw->material.depth_layer != 0 || draw->primitive == mdk::Primitive::Lines) {
-        const mdk::Vec3 eye = {r->pullEye[0], r->pullEye[1], r->pullEye[2]};
-        float pull[16];
-        mdk::buildDepthPullMatrix(eye, draw->primitive, draw->material.depth_layer, pull);
+        // As a depth offset on the draw's own matrix (pica::depthPullOffset):
+        // the same depth as the oracle's scale about the eye, and the same x, y
+        // and w as the unpulled neighbours, so a seam between two layers stays
+        // closed in the PICA's 24-bit floats.
         if (p->worldIdentity) {
-            mdk::pica::drawMatrix(pull, r->eyeVp, composed);
+            memcpy(composed, r->eyeVp, sizeof(composed));
         } else {
-            float pulled[16];
-            mdk::pica::drawMatrix(draw->world, pull, pulled);
-            mdk::pica::drawMatrix(pulled, r->eyeVp, composed);
+            mdk::pica::drawMatrix(draw->world, r->eyeVp, composed);
         }
+        composed[14] += mdk::pica::depthPullOffset(
+            r->eyeVp, r->pullEye,
+            mdk::depthPullShare(draw->primitive, draw->material.depth_layer));
         upload = composed;
     } else if (!p->worldIdentity) {
         mdk::pica::drawMatrix(draw->world, r->eyeVp, composed);

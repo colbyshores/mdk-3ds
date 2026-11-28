@@ -184,6 +184,15 @@ void drawMatrix(const float world[16], const float eyeVp[16], float out[16]) {
     multiply(world, eyeVp, out);
 }
 
+float depthPullOffset(const float eyeVp[16], const float eye[3], float share) {
+    if (!(share > 0.0f) || !(share < 1.0f)) {
+        return 0.0f;
+    }
+    // The eye's clip z: the z column (index 2 of each row) against (e, 1).
+    const float zEye = eye[0] * eyeVp[2] + eye[1] * eyeVp[6] + eye[2] * eyeVp[10] + eyeVp[14];
+    return share / (1.0f - share) * zEye;
+}
+
 void registers(const float m[16], float out[16]) {
     // Register i holds COLUMN i of `m`, and the four words of a register are
     // stored W, Z, Y, X -- see the declaration for the three measurements that

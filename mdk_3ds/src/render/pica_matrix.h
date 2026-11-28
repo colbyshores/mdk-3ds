@@ -171,6 +171,28 @@ void frustumPlanes(const float vp[16], float planes[6][4]);
 // write for the level geometry: see `isIdentity`.
 void drawMatrix(const float world[16], const float eyeVp[16], float out[16]);
 
+// THE DEPTH PULL AS A DEPTH OFFSET (render/depth_pull.h; docs/WORK_LEDGER.md
+// 2026-11-28, the mirror room's dashed seams). The oracle pulls a layered
+// surface towards the eye by scaling it about the eye, `world * pull * eyeVp`.
+// For a point p and the eye e that is, in clip space,
+//     clip(p') = s * clip(p) + (1 - s) * clip(e),     s = 1 - share,
+// and the eye's own clip w is 0 (the eye is the centre camera, at view depth
+// 0 in either stereo eye). Divided by s, which changes no projected point:
+//     clip(p') ~ clip(p) + (share / s * x_e, ..., share / s * z_e, 0)
+// The z term is the SAME depth the oracle's pull gives. The x term is zero in
+// mono; in a stereo eye (the centre camera is beside that eye) it is the small
+// sideways slide the oracle's scale gives a pulled layer, and it is dropped on
+// purpose: the PC oracle is mono, and that slide is exactly what opens seams.
+// So the pulled draw keeps the x, y and w of the unpulled one. So the pull is this one constant added to the z column's
+// translation (out[14]) of the draw's ordinary matrix, and the pulled draw
+// puts its corners on EXACTLY the screen positions its unpulled neighbours do.
+// Scaling the corners instead (the decal fix's first form) rounds them through
+// a different matrix in the PICA's 24-bit floats: an edge shared by triangles
+// of two layers then no longer meets, and what is behind shows through the
+// crack as a dashed, crawling line -- the mirror room's floor seams.
+// Returns the constant; 0 for share 0.
+float depthPullOffset(const float eyeVp[16], const float eye[3], float share);
+
 // The uniform layout: register i holds COLUMN i of `m` — and a register's four
 // words go into memory in the PICA's order, which is W, Z, Y, X, so
 // out[i*4+0..3] = m[3*4+i], m[2*4+i], m[1*4+i], m[0*4+i].

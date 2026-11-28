@@ -49,6 +49,7 @@
 #include <algorithm>
 #include <vector>
 
+#include "render/depth_pull.h"
 #include "render/pica_matrix.h"
 #include "render/sun_shadow.h"
 
@@ -225,6 +226,117 @@ void testIdentityWorldChangesNothing() {
     mdk::pica::eyeViewProjection(kView, kProjection, 0.25f, 0.0f, eye);
     mdk::pica::drawMatrix(kIdentity, eye, out);
     PICA_CHECK(allEqual(out, eye, 16));
+}
+
+// THE DEPTH PULL AS A DEPTH OFFSET (pica::depthPullOffset; the mirror room's
+// dashed seams, docs/WORK_LEDGER.md 2026-11-28). The 3DS pulls a layered draw by
+// adding one constant to its matrix's z translation instead of composing the
+// oracle's scale about the eye. Two things must hold: the depth every corner
+// gets is the oracle's, and the x, y and w columns are the UNPULLED draw's
+// bit for bit -- so in the PICA's 24-bit floats an edge shared by two layers
+// lands on the same screen position from both sides. Under the old form (the
+// pull matrix composed in) the second half fails: those columns are a
+// different product, rounded differently.
+void testTheDepthPullIsADepthOffset() {
+    const float eyeAt[3] = {3.0f, 2.0f, -0.5f};   // kView's camera: eyeAt * kView = 0
+    // A projection whose depth depends on the distance (near 1, far 100: the
+    // oracle's right-handed [0,1] shape). kProjection's z collapses to a
+    // constant after the PICA's remap, which would let a wrong eye pass.
+    const float projection[16] = {
+        2, 0, 0, 0,
+        0, 4, 0, 0,
+        0, 0, -100.0f / 99.0f, -1,
+        0, 0, -100.0f / 99.0f, 0,
+    };
+    {
+        float vp[16];
+        mdk::pica::eyeViewProjection(kView, projection, 0.0f, 0.0f, vp);
+        PICA_CHECK(vp[2] != 0.0f || vp[6] != 0.0f || vp[10] != 0.0f);   // depth varies
+        float origin[4];
+        const float e4[4] = {eyeAt[0], eyeAt[1], eyeAt[2], 1.0f};
+        xform(vp, e4, origin);
+        PICA_CHECK(fabsf(origin[0]) < 1e-6f && fabsf(origin[1]) < 1e-6f &&
+                   fabsf(origin[3]) < 1e-6f);   // the fixture's eye is the view's origin
+    }
+    const float offsets[2] = {0.0f, 0.25f};   // mono, and one stereo eye (converged)
+    int32_t inFront = 0;
+    const int32_t layers[3] = {1, 4, 15};
+    const float points[3][4] = {{1.0f, 2.0f, 3.0f, 1.0f},
+                                {-7.5f, 0.25f, 11.0f, 1.0f},
+                                {20.0f, -3.0f, -9.0f, 1.0f}};
+    for (int o = 0; o < 2; o++) {
+        float vp[16];
+        mdk::pica::eyeViewProjection(kView, projection, offsets[o], o == 0 ? 0.0f : 0.05f, vp);
+        for (int w = 0; w < 2; w++) {
+            const float* world = w == 0 ? kIdentity : kWorld;
+            float plain[16];
+            mdk::pica::drawMatrix(world, vp, plain);
+            for (int l = 0; l < 3; l++) {
+                for (int prim = 0; prim < 2; prim++) {
+                    const mdk::Primitive primitive =
+                        prim == 0 ? mdk::Primitive::Triangles : mdk::Primitive::Lines;
+                    // The oracle: world * pull * eyeVp.
+                    float pull[16];
+                    mdk::buildDepthPullMatrix(mdk::Vec3{eyeAt[0], eyeAt[1], eyeAt[2]},
+                                              primitive, layers[l], pull);
+                    float pulled[16];
+                    float oracle[16];
+                    mdk::pica::drawMatrix(world, pull, pulled);
+                    mdk::pica::drawMatrix(pulled, vp, oracle);
+                    // The 3DS: the plain matrix and one constant.
+                    float ours[16];
+                    memcpy(ours, plain, sizeof(ours));
+                    ours[14] += mdk::pica::depthPullOffset(
+                        vp, eyeAt, mdk::depthPullShare(primitive, layers[l]));
+                    // x, y and w columns: the unpulled draw's, exactly.
+                    bool same = true;
+                    for (int row = 0; row < 4; row++) {
+                        same = same && ours[row * 4 + 0] == plain[row * 4 + 0] &&
+                               ours[row * 4 + 1] == plain[row * 4 + 1] &&
+                               ours[row * 4 + 3] == plain[row * 4 + 3];
+                    }
+                    PICA_CHECK(same);
+                    PICA_CHECK(ours[14] != plain[14]);   // and it IS pulled
+                    for (int i = 0; i < 3; i++) {
+                        float a[4];
+                        float b[4];
+                        float u[4];
+                        xform(oracle, points[i], a);
+                        xform(ours, points[i], b);
+                        xform(plain, points[i], u);
+                        // The depth the oracle gives, and nearer than unpulled.
+                        const float za = a[2] / a[3];
+                        const float zb = b[2] / b[3];
+                        PICA_CHECK(fabsf(za - zb) <= 1e-5f * (fabsf(za) + 1.0f));
+                        if (u[3] > 0.0f) {   // in front of the eye
+                            PICA_CHECK(zb < u[2] / u[3]);
+                            inFront++;
+                        }
+                        // Mono: the oracle's screen position too.
+                        if (o == 0) {
+                            PICA_CHECK(fabsf(a[0] / a[3] - b[0] / b[3]) < 1e-5f);
+                            PICA_CHECK(fabsf(a[1] / a[3] - b[1] / b[3]) < 1e-5f);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    PICA_CHECK(inFront >= 24);   // the "nearer" rows ran
+    {
+        // The eye matters: another point gives another depth (a stale or wrong
+        // pull eye would not pass the oracle rows above).
+        float vp0[16];
+        mdk::pica::eyeViewProjection(kView, projection, 0.0f, 0.0f, vp0);
+        const float elsewhere[3] = {eyeAt[0] + 5.0f, eyeAt[1], eyeAt[2]};
+        PICA_CHECK(mdk::pica::depthPullOffset(vp0, eyeAt, 1.0f / 256.0f) !=
+                   mdk::pica::depthPullOffset(vp0, elsewhere, 1.0f / 256.0f));
+    }
+    // Layer 0 triangles are not pulled at all.
+    float vp[16];
+    mdk::pica::eyeViewProjection(kView, projection, 0.0f, 0.0f, vp);
+    PICA_CHECK(mdk::pica::depthPullOffset(
+                   vp, eyeAt, mdk::depthPullShare(mdk::Primitive::Triangles, 0)) == 0.0f);
 }
 
 void testThePicaRecipe() {
@@ -3001,6 +3113,7 @@ int runPicaMatrixTests() {
     testTheStreamedPicture();
     testTheHdResidencyPolicy();
     testTheSunsShadow();
+    testTheDepthPullIsADepthOffset();
     return failures;
 }
 

@@ -17,13 +17,16 @@ const float kLineShare = 1.0f / 128.0f;
 
 } // namespace
 
+float depthPullShare(Primitive primitive, int32_t layer) {
+    return (float)layer * kLayerShare + (primitive == Primitive::Lines ? kLineShare : 0.0f);
+}
+
 void buildDepthPullMatrix(const Vec3& eye, Primitive primitive, int32_t layer, float out[16]) {
     if (!out) {
         return;
     }
 
-    const float share = (float)layer * kLayerShare +
-                        (primitive == Primitive::Lines ? kLineShare : 0.0f);
+    const float share = depthPullShare(primitive, layer);
     if (share == 0.0f) {
         memset(out, 0, sizeof(float) * 16);
         out[0] = 1.0f;

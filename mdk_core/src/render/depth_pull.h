@@ -30,4 +30,9 @@ namespace mdk {
 // The result is the identity for an ordinary triangle on layer zero.
 void buildDepthPullMatrix(const Vec3& eye, Primitive primitive, int32_t layer, float out[16]);
 
+// The share of its distance to the eye a surface is pulled by: layer / 256,
+// and 1/128 more for lines. 0 for an ordinary triangle on layer zero. The
+// matrix above scales by 1 - share.
+float depthPullShare(Primitive primitive, int32_t layer);
+
 } // namespace mdk
