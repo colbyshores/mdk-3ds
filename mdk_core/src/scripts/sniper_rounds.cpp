@@ -646,11 +646,11 @@ void SniperRounds::followPath(Round* round, float ticks) {
 bool SniperRounds::testObjects(const Vec3& start, const Vec3& end, ObjectHit* best) {
     // C# TestObjects (SniperRounds.cs:495-526): the first object the segment crosses
     // (part -1 for the whole box): objects of Kurt's arena, alive, not flagged 0x30. The
-    // deque keeps removed objects in their slots (`dead`), which the C#'s list drops.
+    // list can hold removed objects (`dead`) until they are reclaimed; the C#'s drops them.
     bool found = false;
     float bestDistance = FLT_MAX;
-    std::deque<MdkObject>& objects = runtime_.objects();
-    for (std::deque<MdkObject>::iterator it = objects.begin(); it != objects.end(); ++it) {
+    ObjectList& objects = runtime_.objects();
+    for (ObjectList::iterator it = objects.begin(); it != objects.end(); ++it) {
         MdkObject* obj = &(*it);
         if (obj->dead || obj->arena != runtime_.currentArena() || obj->health == 0 ||
             (obj->flags & kUntouchable) != 0) {

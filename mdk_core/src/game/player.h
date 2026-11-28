@@ -29,6 +29,8 @@
 // is in degrees with positive looking DOWN.
 // ============================================================================
 
+#include <vector>
+
 #include "audio/sound_mixer.h"
 #include "game/arena_space.h"
 #include "game/camera_roll.h"
@@ -43,6 +45,13 @@ namespace mdk {
 
 class Player {
 public:
+    // The objects Kurt holds on to between steps -- the platform under him, the
+    // keeper, the touched -- for ScriptRuntime::reclaimRemoved.
+    void objectRefs(std::vector<const scripts::MdkObject*>* out) const {
+        if (_platform != nullptr) out->push_back(_platform);
+        if (_keeper != nullptr) out->push_back(_keeper);
+        for (size_t i = 0; i < _touched.size(); i++) out->push_back(_touched[i]);
+    }
     // The C# Kurt state this increment owns.
     Vec3 feet = {0.0f, 0.0f, 0.0f};
     float yaw = 0.0f;          // degrees, unnormalised, CCW

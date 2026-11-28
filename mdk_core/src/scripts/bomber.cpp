@@ -314,9 +314,10 @@ float Bomber::fallTime(float height) {
 bool Bomber::firstObject(const Vec3& start, const Vec3& end, Vec3* nearest) {
     // C# Bomber.FirstObject (Bomber.cs:223-251): where the segment first meets a part of
     // an object of Kurt's arena (alive, not flagged 0x30: the hidden XE doesn't count).
-    // The C#'s Objects hold no removed object; this deque does, so they are skipped.
+    // The C#'s Objects hold no removed object; this list can (until reclaimRemoved frees
+    // one nothing points at), so they are skipped.
     bool found = false;
-    std::deque<MdkObject>& objects = runtime_.objects();
+    ObjectList& objects = runtime_.objects();
     for (size_t o = 0; o < objects.size(); o++) {
         MdkObject* obj = &objects[o];
         Vec3 entry;

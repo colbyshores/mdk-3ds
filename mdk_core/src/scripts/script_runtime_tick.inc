@@ -5,6 +5,15 @@
 // load-bearing.
 
 void ScriptRuntime::runTick() {
+    // Between steps: the removed objects nothing points at any more are freed
+    // (reclaimRemoved; upstream's shared_ptr lifetime). Not a gameplay step --
+    // nothing reads a slot nothing points at. Run when something was removed
+    // since the last pass, and every 32 ticks for one a holder has let go of
+    // since (a pickup and its chute, say, keep each other for the level).
+    if (removed_.size() != reclaimSeen_ || (tickCount_ & 31) == 0) {
+        reclaimRemoved();
+        reclaimSeen_ = removed_.size();
+    }
     // The tick probe's laps (script_runtime.h): each adds the time since the last
     // lap to one part of the row. Nothing when no clock is set.
     uint64_t probeMark = probeClock != nullptr ? probeClock() : 0;
@@ -187,7 +196,7 @@ void ScriptRuntime::runTick() {
     // creates the level's objects.
     std::vector<MdkObject*>& snapshot = tickObjects_;
     snapshot.clear();
-    for (std::deque<MdkObject>::iterator it = objects_.begin(); it != objects_.end(); ++it) {
+    for (ObjectList::iterator it = objects_.begin(); it != objects_.end(); ++it) {
         it->ran_this_tick = false;
         snapshot.push_back(&(*it));
     }

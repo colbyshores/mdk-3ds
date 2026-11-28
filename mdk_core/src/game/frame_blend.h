@@ -36,6 +36,8 @@
 
 #include <stdint.h>
 
+#include <vector>
+
 #include "render/render_types.h"
 #include "util/matrix.h"
 
@@ -97,6 +99,12 @@ class ScriptRuntime;
 // Cold code: a handful of lerps once a frame, nothing per object but transformOf.
 class FrameBlend {
 public:
+    // The carriers it blends from and to, for ScriptRuntime::reclaimRemoved.
+    void objectRefs(std::vector<const scripts::MdkObject*>* out) const {
+        if (previous_.carrier != nullptr) out->push_back(previous_.carrier);
+        if (current_.carrier != nullptr) out->push_back(current_.carrier);
+        if (driven_ != nullptr) out->push_back(driven_);
+    }
     explicit FrameBlend(bool blending = true) : blending_(blending) {}
 
     void setBlending(bool on) { blending_ = on; }

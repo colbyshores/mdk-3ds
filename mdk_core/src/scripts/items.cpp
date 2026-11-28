@@ -248,7 +248,7 @@ void ScriptRuntime::collectPickups() {
     // his position) crosses a pickup's world bounds, grown by 1 unit (and 5 downwards).
     const float kShrinkTicks = 30.0f;
     std::vector<MdkObject*> snapshot;
-    for (std::deque<MdkObject>::iterator it = objects_.begin(); it != objects_.end(); ++it) {
+    for (ObjectList::iterator it = objects_.begin(); it != objects_.end(); ++it) {
         if (!it->dead) {
             snapshot.push_back(&(*it));
         }
@@ -332,7 +332,7 @@ MdkObject* ScriptRuntime::cowTarget() {
     const float kCowHeight = 100.0f;
     MdkObject* best = nullptr;
     float bestScore = INFINITY;
-    for (std::deque<MdkObject>::iterator it = objects_.begin(); it != objects_.end(); ++it) {
+    for (ObjectList::iterator it = objects_.begin(); it != objects_.end(); ++it) {
         MdkObject* obj = &(*it);
         if (obj->dead || obj->arena != currentArena_ ||
             (obj->flags & (MdkObject::FlagNotSolid | MdkObject::FlagNotTarget)) != 0 ||
@@ -357,7 +357,7 @@ MdkObject* ScriptRuntime::cowTarget() {
         }
 
         bool covered = false;
-        for (std::deque<MdkObject>::iterator other = objects_.begin();
+        for (ObjectList::iterator other = objects_.begin();
              other != objects_.end() && !covered; ++other) {
             covered = !other->dead && (other->flags & MdkObject::FlagCow) != 0 &&
                       other->cow_target == obj;
@@ -409,7 +409,7 @@ void ScriptRuntime::cowHits(MdkObject* obj) {
     const formats::Box bounds = worldBounds(obj);
     bool hit = false;
     std::vector<MdkObject*> snapshot;
-    for (std::deque<MdkObject>::iterator it = objects_.begin(); it != objects_.end(); ++it) {
+    for (ObjectList::iterator it = objects_.begin(); it != objects_.end(); ++it) {
         if (!it->dead) {
             snapshot.push_back(&(*it));
         }
@@ -481,7 +481,7 @@ bool ScriptRuntime::itemsCanUse(Kurt::Item item) {
         return false;
     }
     bool thrown = false;
-    for (std::deque<MdkObject>::const_iterator it = objects_.begin(); it != objects_.end() && !thrown;
+    for (ObjectList::const_iterator it = objects_.begin(); it != objects_.end() && !thrown;
          ++it) {
         thrown = !it->dead && it->thrown_kind > 0 && !isDecoyKind(it->thrown_kind);
     }
@@ -585,7 +585,7 @@ bool ScriptRuntime::itemsHitsObject(MdkObject* obj) {
     const int32_t excluded = obj->thrown_kind == kItemKindBomb ? kBombExcluded : kExcluded;
     const int32_t needed =
         obj->thrown_kind == Kurt::Grenade || obj->thrown_kind == kItemKindBomb ? 0 : kCatches;
-    for (std::deque<MdkObject>::iterator it = objects_.begin(); it != objects_.end(); ++it) {
+    for (ObjectList::iterator it = objects_.begin(); it != objects_.end(); ++it) {
         MdkObject* other = &(*it);
         if (other == obj || other->dead || other->health == 0 || other->arena != obj->arena ||
             (other->flags & excluded) != 0 || (needed != 0 && (other->flags & needed) == 0)) {
@@ -798,7 +798,7 @@ void ScriptRuntime::itemsUpdateMortar(MdkObject* obj) {
 
     raiseShake(kMortarShake);
     std::vector<MdkObject*> snapshot;
-    for (std::deque<MdkObject>::iterator it = objects_.begin(); it != objects_.end(); ++it) {
+    for (ObjectList::iterator it = objects_.begin(); it != objects_.end(); ++it) {
         if (!it->dead) {
             snapshot.push_back(&(*it));
         }
@@ -851,7 +851,7 @@ void ScriptRuntime::itemsUpdateNuke(MdkObject* obj) {
     }
 
     const Vec3 center = obj->position;
-    for (std::deque<MdkObject>::iterator it = objects_.begin(); it != objects_.end(); ++it) {
+    for (ObjectList::iterator it = objects_.begin(); it != objects_.end(); ++it) {
         MdkObject& other = *it;
         if (!other.dead && (other.flags & MdkObject::FlagDoor) != 0 &&
             distanceSquared(other.position, center) < kNukeDoorRangeSquared) {
@@ -927,7 +927,7 @@ void ScriptRuntime::blastObjects(const Vec3& center, int32_t damage, float radiu
     // C# Items.BlastObjects (Items.cs:632-677): every live, damageable object of Kurt's arena,
     // by its weak parts or its whole box, the better of the two; walls stop it.
     std::vector<MdkObject*> snapshot;
-    for (std::deque<MdkObject>::iterator it = objects_.begin(); it != objects_.end(); ++it) {
+    for (ObjectList::iterator it = objects_.begin(); it != objects_.end(); ++it) {
         if (!it->dead) {
             snapshot.push_back(&(*it));
         }
@@ -1228,7 +1228,7 @@ void Twister::hurtObjects() {
     // C# Twister.HurtObjects (Twister.cs:100-130): the objects it is inside lose 2 health a
     // tick (and the twister a tick of life). Over a copy of the live objects.
     std::vector<MdkObject*> snapshot;
-    for (std::deque<MdkObject>::iterator it = runtime_->objects_.begin(); it != runtime_->objects_.end();
+    for (ObjectList::iterator it = runtime_->objects_.begin(); it != runtime_->objects_.end();
          ++it) {
         if (!it->dead) {
             snapshot.push_back(&(*it));
@@ -1263,7 +1263,7 @@ void Twister::hurtObjects() {
 void Twister::split(std::vector<Twister>* spawned) {
     // C# Twister.Split (Twister.cs:133-153, 0x407774): one twister for each object of the
     // arena -- this one takes the first, a new one each of the others. The live list.
-    for (std::deque<MdkObject>::iterator it = runtime_->objects_.begin(); it != runtime_->objects_.end();
+    for (ObjectList::iterator it = runtime_->objects_.begin(); it != runtime_->objects_.end();
          ++it) {
         MdkObject* obj = &(*it);
         if (obj->dead || obj->arena != arena_ ||

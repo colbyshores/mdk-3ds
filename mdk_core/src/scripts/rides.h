@@ -48,6 +48,8 @@ struct MdkObject;
 
 class Rides {
 public:
+    // The ridden object, the board and the XE (ScriptRuntime::reclaimRemoved).
+    void objectRefs(std::vector<const MdkObject*>* out) const;
     // C# Rides.FlagRideable / FlagLocked (Rides.cs:18-19): rideable, and the
     // controls locked (the board, the XE).
     static const int32_t kFlagRideable = 0x2000000;

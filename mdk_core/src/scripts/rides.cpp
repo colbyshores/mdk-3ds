@@ -298,5 +298,15 @@ void Rides::dismount() {
     ridden_ = nullptr;
 }
 
+void Rides::objectRefs(std::vector<const MdkObject*>* out) const {
+    if (ridden_ != nullptr) {
+        out->push_back(ridden_);
+    }
+    if (board_ && board_->board() != nullptr) {
+        out->push_back(board_->board());
+    }
+    bomberRide_.objectRefs(out);
+}
+
 }  // namespace scripts
 }  // namespace mdk

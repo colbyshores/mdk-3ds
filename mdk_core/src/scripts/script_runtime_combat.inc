@@ -336,7 +336,7 @@ void ScriptRuntime::fireChainGun() {
     formats::Box bestBounds{};
     // The C#'s foreach over Objects: the deque's slots in creation order, skipping the
     // removed ones (`dead`), which is the C# list exactly.
-    for (std::deque<MdkObject>::iterator it = objects_.begin(); it != objects_.end(); ++it) {
+    for (ObjectList::iterator it = objects_.begin(); it != objects_.end(); ++it) {
         MdkObject* obj = &(*it);
         if (obj->dead || obj->arena != currentArena_ || obj->health == 0 ||
             (obj->flags & (MdkObject::FlagNotSolid | MdkObject::FlagNotTarget)) != 0) {
@@ -589,6 +589,80 @@ void ScriptRuntime::remove(MdkObject* obj) {
     obj->tracked_voice = 0;
     obj->dead = true;
     removed_.push_back(obj);
+}
+
+int32_t ScriptRuntime::reclaimRemoved() {
+    if (removed_.empty()) {
+        return 0;
+    }
+    // Everything that points at an object, removed or not: a removed object one
+    // of these names keeps its slot, as upstream's shared_ptr keeps it alive.
+    std::vector<const MdkObject*>& kept = reclaimKept_;
+    kept.clear();
+    kept.insert(kept.end(), outsideRefs_.begin(), outsideRefs_.end());
+    if (player_ != nullptr) {
+        player_->objectRefs(&kept);
+    }
+    for (ObjectList::const_iterator it = objects_.begin(); it != objects_.end(); ++it) {
+        objectFieldRefs(*it, &kept);
+    }
+    for (std::map<std::string, ArenaState>::const_iterator it = arenas_.begin();
+         it != arenas_.end(); ++it) {
+        objectFieldRefs(it->second.controller, &kept);
+        objectFieldRefs(it->second.hit_scripts, &kept);
+    }
+    const MdkObject* const fields[] = {sniperTarget, barObject, cutsceneTarget,
+                                       itemsBomb,    itemsDecoy, alienTarget_};
+    for (size_t i = 0; i < sizeof(fields) / sizeof(fields[0]); i++) {
+        if (fields[i] != nullptr) {
+            kept.push_back(fields[i]);
+        }
+    }
+    kept.insert(kept.end(), boxes_.begin(), boxes_.end());
+    // (chainLinks_ and tickObjects_ are a tick's scratch, refilled before each use:
+    // between ticks what they hold is never read.)
+    for (std::map<MdkObject*, std::vector<int32_t> >::const_iterator it = following_.begin();
+         it != following_.end(); ++it) {
+        kept.push_back(it->first);
+    }
+    for (size_t i = 0; i < twisters_.size(); i++) {
+        twisters_[i].objectRefs(&kept);
+    }
+    for (size_t i = 0; i < twisterScratch_.size(); i++) {
+        twisterScratch_[i].objectRefs(&kept);
+    }
+    effects.objectRefs(&kept);
+    rides_.objectRefs(&kept);
+    airStrike_.objectRefs(&kept);
+    sniperRounds_.objectRefs(&kept);
+    strikeScene_.objectRefs(&kept);
+    // Only what remove() took out is freed: an object marked dead any other way
+    // keeps its slot (as everything did before).
+    std::vector<const MdkObject*>& freed = reclaimFreed_;
+    freed.assign(removed_.begin(), removed_.end());
+    std::sort(freed.begin(), freed.end());
+    for (ObjectList::const_iterator it = objects_.begin(); it != objects_.end(); ++it) {
+        if (it->dead && !std::binary_search(freed.begin(), freed.end(), &*it)) {
+            kept.push_back(&*it);
+        }
+    }
+    std::sort(kept.begin(), kept.end());
+
+    freed.clear();
+    const int32_t count = objects_.reclaim(kept, &freed);
+    if (count > 0) {
+        // The freed addresses leave the removed list (compared, never read).
+        std::sort(freed.begin(), freed.end());
+        size_t to = 0;
+        for (size_t i = 0; i < removed_.size(); i++) {
+            if (!std::binary_search(freed.begin(), freed.end(),
+                                    static_cast<const MdkObject*>(removed_[i]))) {
+                removed_[to++] = removed_[i];
+            }
+        }
+        removed_.resize(to);
+    }
+    return count;
 }
 
 bool ScriptRuntime::isRemoved(const MdkObject* obj) const {

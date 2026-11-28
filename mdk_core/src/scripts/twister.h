@@ -72,6 +72,10 @@ private:
 
 class Twister {
 public:
+    // The object it chases, if any (ScriptRuntime::reclaimRemoved).
+    void objectRefs(std::vector<const MdkObject*>* out) const {
+        if (target_ != nullptr) out->push_back(target_);
+    }
     Twister(ScriptRuntime* runtime, const std::string& arena, const Vec3& origin, float yaw);
 
     // Twister.Tick: one tick; `spawned` gets the twisters a split makes (the C# appends

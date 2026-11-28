@@ -26,7 +26,7 @@ void ScriptRuntime::updateDrawnArenas() {
     }
     if (loaded != loadedArenas_) {
         std::vector<MdkObject*> snapshot;
-        for (std::deque<MdkObject>::iterator it = objects_.begin(); it != objects_.end(); ++it) {
+        for (ObjectList::iterator it = objects_.begin(); it != objects_.end(); ++it) {
             if (!it->dead) {
                 snapshot.push_back(&(*it));
             }
@@ -63,7 +63,7 @@ void ScriptRuntime::updateDrawnArenas() {
     // (game/arena_views.h). The C#'s other term, `!Rides.Hides(obj)` (the bomber's
     // XE once the view is inside it), is rides_.hides(), false until the bomber
     // (package #11) lands.
-    for (std::deque<MdkObject>::iterator it = objects_.begin(); it != objects_.end(); ++it) {
+    for (ObjectList::iterator it = objects_.begin(); it != objects_.end(); ++it) {
         bool drawn = false;
         for (size_t i = 0; i < drawnArenas_.size() && !drawn; i++) {
             drawn = drawnArenas_[i] == it->arena;
@@ -203,7 +203,7 @@ void ScriptRuntime::pullDoors(const std::string& arena) {
         if (other->second == currentArena_ || (secondActive_ && other->second == secondArena_)) {
             continue;
         }
-        for (std::deque<MdkObject>::iterator it = objects_.begin(); it != objects_.end(); ++it) {
+        for (ObjectList::iterator it = objects_.begin(); it != objects_.end(); ++it) {
             MdkObject* door = &(*it);
             if (!door->dead && (door->flags & MdkObject::FlagDoor) != 0 &&
                 door->arena == other->second && door->connects == arena) {
@@ -535,7 +535,7 @@ void ScriptRuntime::spawnConnector(MdkObject* obj, const std::string& type, cons
 
     // A door already linking these two arenas is reused (moved here if out of sight),
     // not spawned again.
-    for (std::deque<MdkObject>::iterator it = objects_.begin(); it != objects_.end(); ++it) {
+    for (ObjectList::iterator it = objects_.begin(); it != objects_.end(); ++it) {
         MdkObject& other = *it;
         if (other.dead || other.type_name != type ||
             !((other.arena == obj->arena && other.connects == otherArena) ||

@@ -87,10 +87,10 @@ bool ScriptRuntime::specialEvent(MdkObject* obj, int32_t value) {
 }
 
 // C# FindObjectNamed (ScriptRuntime.cs:1338): Objects.FirstOrDefault(o => !o.Dead &&
-// o.TypeName == type). A removed object is dead (removeObject sets it first), so the deque's
+// o.TypeName == type). A removed object is dead (removeObject sets it first), so the list's
 // order with the dead skipped is the C# list's.
 MdkObject* ScriptRuntime::findObjectNamed(const std::string& type) {
-    for (std::deque<MdkObject>::iterator it = objects_.begin(); it != objects_.end(); ++it) {
+    for (ObjectList::iterator it = objects_.begin(); it != objects_.end(); ++it) {
         if (!it->dead && it->type_name == type) {
             return &(*it);
         }
@@ -123,7 +123,7 @@ void ScriptRuntime::endCutscene() {
         player_->frozen = false;
         player_->visible = true;
     }
-    for (std::deque<MdkObject>::iterator it = objects_.begin(); it != objects_.end(); ++it) {
+    for (ObjectList::iterator it = objects_.begin(); it != objects_.end(); ++it) {
         it->visible = true;
     }
 }
@@ -142,7 +142,7 @@ void ScriptRuntime::cutsceneTick() {
     }
     // ListCopy<MdkObject>.Of(Objects): what this tick spawns waits for the next.
     std::vector<MdkObject*> snapshot;
-    for (std::deque<MdkObject>::iterator it = objects_.begin(); it != objects_.end(); ++it) {
+    for (ObjectList::iterator it = objects_.begin(); it != objects_.end(); ++it) {
         snapshot.push_back(&(*it));
     }
     for (size_t i = 0; i < snapshot.size(); i++) {
@@ -376,10 +376,10 @@ void ScriptRuntime::placeNearKurt(MdkObject* obj, float xMin, float xMax, float 
 
     for (int32_t attempt = 0; attempt < kTries; attempt++) {
         bool moved = false;
-        for (std::deque<MdkObject>::iterator it = objects_.begin(); it != objects_.end(); ++it) {
+        for (ObjectList::iterator it = objects_.begin(); it != objects_.end(); ++it) {
             MdkObject& other = *it;
-            // The C# iterates its live Objects list. The C++ deque keeps
-            // removed objects in stable slots, but remove() sets dead on
+            // The C# iterates its live Objects list. The C++ list can keep
+            // removed objects (until reclaimed), but remove() sets dead on
             // them, so the dead test IS the list membership.
             if (&other == obj || other.dead || other.arena != obj->arena ||
                 other.position.y != obj->position.y ||
@@ -433,10 +433,10 @@ bool ScriptRuntime::gunAim(MdkObject* obj, float y, float z) {
     // cone. The C# collects at most four and picks one of them at random.
     float angles[kMaxTargets];
     int32_t count = 0;
-    for (std::deque<MdkObject>::iterator it = objects_.begin(); it != objects_.end(); ++it) {
+    for (ObjectList::iterator it = objects_.begin(); it != objects_.end(); ++it) {
         MdkObject& other = *it;
-        // The C# iterates its live Objects list. The C++ deque keeps removed
-        // objects in stable slots, but remove() sets dead on them, so the
+        // The C# iterates its live Objects list. The C++ list can keep removed
+        // objects (until reclaimed), but remove() sets dead on them, so the
         // dead test IS the list membership.
         if (other.dead || other.arena != obj->arena ||
             fabsf(other.position.y - y) > 2.0f || fabsf(other.position.z - z) > 3.0f) {

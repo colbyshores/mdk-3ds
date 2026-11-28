@@ -49,6 +49,13 @@ class ScriptRuntime;
 
 class SniperRounds {
 public:
+    // The rounds' targets and what their visuals point at (ScriptRuntime::reclaimRemoved).
+    void objectRefs(std::vector<const MdkObject*>* out) const {
+        for (int32_t i = 0; i < kSlots; i++) {
+            if (rounds_[i].target != nullptr) out->push_back(rounds_[i].target);
+            objectFieldRefs(rounds_[i].visual, out);
+        }
+    }
     static const int32_t kSlots = 3;
 
     // C# SniperRounds.State.

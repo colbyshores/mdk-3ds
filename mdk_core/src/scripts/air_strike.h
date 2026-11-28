@@ -66,6 +66,10 @@ private:
 
 class AirStrike {
 public:
+    // The strike's object, if any (ScriptRuntime::reclaimRemoved).
+    void objectRefs(std::vector<const MdkObject*>* out) const {
+        if (strike_ != nullptr) out->push_back(strike_);
+    }
     explicit AirStrike(ScriptRuntime& runtime) : runtime_(runtime) {}
     AirStrike(const AirStrike&) = delete;
     AirStrike& operator=(const AirStrike&) = delete;

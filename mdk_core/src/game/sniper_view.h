@@ -39,6 +39,8 @@
 
 #include <stdint.h>
 
+#include <vector>
+
 #include "game/object_draw.h"
 #include "game/object_view.h"
 #include "game/sniper_overlay.h"
@@ -67,6 +69,11 @@ bool buildViewCamera(Camera* camera, const Vec3& position, const Vec3& forward, 
 
 class SniperView {
 public:
+    // What the loaded rounds (objects outside the list) point at, for
+    // ScriptRuntime::reclaimRemoved.
+    void objectRefs(std::vector<const scripts::MdkObject*>* out) const {
+        for (int32_t i = 0; i < 3; i++) scripts::objectFieldRefs(clip_[i], out);
+    }
     // Round cameras are 90 degrees wide (0x461d80).
     static constexpr float kRoundFieldWidth = 90.0f;
     static constexpr float kRoundNear = 0.5f;

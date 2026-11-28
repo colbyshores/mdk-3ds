@@ -1325,6 +1325,70 @@ void testSpecialEventEndsTheLevelAndKeepsSync(LevelData* levelData, const Cmi* c
 // random branch consumes a second draw, the predicted X uses the runtime's
 // observed feet velocity, an X below xMin wraps once by the range, and the
 // spacing pass pushes X left 12 units from every live same-Y object.
+// REMOVED OBJECTS ARE FREED ONCE NOTHING POINTS AT THEM (ScriptRuntime::reclaimRemoved;
+// docs/WORK_LEDGER.md 2026-11-28, the CIA's out-of-memory in LEVEL6 OLYM_7). The port
+// kept every removed object in its slot for ever, and a level's bolts, missiles and
+// explosions are objects: the 3DS's 32 MiB main heap ran dry after ~6 minutes. Each
+// tick now frees the removed objects nothing points at; one an object, a runtime field
+// or the frontend (outsideRefs) still points at stays, at its address, and every
+// other object keeps its place in the tick order.
+void testRemovedObjectsAreFreedWhenUnreferenced(LevelData* levelData, const Cmi* cmi,
+                                                audio::SoundBank* bank) {
+    scripts::ScriptRuntime runtime(levelData, cmi, 1, bank, nullptr, nullptr);
+    std::vector<scripts::MdkObject*> made;
+    for (int i = 0; i < 8; i++) {
+        scripts::MdkObject obj;
+        obj.arena = "NOWHERE";   // no arena runs it
+        obj.instance_id = 100 + i;
+        runtime.objects().push_back(obj);
+        made.push_back(&runtime.objects().back());
+    }
+    // 0 live, leads removed 1; 2 live; 3 removed, linked by removed 4 (unreferenced);
+    // 5 removed, the sniper's target; 6 removed, held by the frontend; 7 removed, alone.
+    made[0]->leader = made[1];
+    made[4]->linked = made[3];
+    runtime.sniperTarget = made[5];
+    runtime.outsideRefs().push_back(made[6]);
+    for (int i : {1, 3, 4, 5, 6, 7}) {
+        runtime.remove(made[(size_t)i]);
+    }
+    CHECK(runtime.objects().size() == 8);
+    CHECK(runtime.objectCount() == 2);
+    // First pass: 4 and 7 (nothing points at them); 3 stays while 4 pointed at it.
+    CHECK(runtime.reclaimRemoved() == 2);
+    // Second pass: 3 (its referrer is gone).
+    CHECK(runtime.reclaimRemoved() == 1);
+    CHECK(runtime.reclaimRemoved() == 0);
+    CHECK(runtime.objects().size() == 5);
+    CHECK(runtime.objectCount() == 2);
+    // The kept ones are the same objects at the same addresses, in their order.
+    const int32_t order[5] = {100, 101, 102, 105, 106};
+    bool same = true;
+    for (size_t i = 0; i < 5; i++) {
+        same = same && runtime.objects()[i].instance_id == order[i];
+    }
+    CHECK(same);
+    CHECK(&runtime.objects()[1] == made[1] && made[1]->dead);
+    CHECK(&runtime.objects()[3] == made[5] && made[5]->dead);
+    // Let go of them, and a tick frees them (runTick reclaims first).
+    made[0]->leader = nullptr;
+    runtime.sniperTarget = nullptr;
+    runtime.outsideRefs().clear();
+    CHECK(runtime.reclaimRemoved() == 3);
+    CHECK(runtime.objects().size() == 2);
+    CHECK(runtime.objects()[0].instance_id == 100 && runtime.objects()[1].instance_id == 102);
+    // A stream of removed objects does not grow the list (the leak's shape).
+    for (int i = 0; i < 1000; i++) {
+        scripts::MdkObject bolt;
+        bolt.arena = "NOWHERE";
+        runtime.objects().push_front(bolt);
+        runtime.remove(&runtime.objects().front());
+        runtime.reclaimRemoved();
+    }
+    CHECK(runtime.objects().size() == 2);
+    CHECK(runtime.objectCount() == 2);
+}
+
 void testPlaceNearKurtChoosesWrapsAndSpaces(LevelData* levelData, const Cmi* cmi,
                                               audio::SoundBank* bank) {
     // The C# public KurtVelocity field is written per tick from the copied
@@ -4088,8 +4152,8 @@ std::vector<scripts::MdkObject*> linksOf(scripts::ScriptRuntime& runtime,
                                           const scripts::MdkObject* leader) {
     // In spawn order: the list is newest first (upstream d14ed0b5), so it is read back to front.
     std::vector<scripts::MdkObject*> links;
-    std::deque<scripts::MdkObject>& objects = runtime.objects();
-    for (std::deque<scripts::MdkObject>::reverse_iterator it = objects.rbegin(); it != objects.rend();
+    scripts::ObjectList& objects = runtime.objects();
+    for (scripts::ObjectList::reverse_iterator it = objects.rbegin(); it != objects.rend();
          ++it) {
         if (!it->dead && it->leader == leader) {
             links.push_back(&(*it));
@@ -8788,6 +8852,8 @@ int main(int argc, char** argv) {
     printf("PASS CameraTrackCalculatesPitchAndExpires\n");
     testPlaceNearKurtChoosesWrapsAndSpaces(&levelData, &cmi, &bank);
     printf("PASS PlaceNearKurtChoosesWrapsAndSpaces\n");
+    testRemovedObjectsAreFreedWhenUnreferenced(&levelData, &cmi, &bank);
+    printf("PASS RemovedObjectsAreFreedWhenUnreferenced\n");
     testGunAimAimsAndFires(&levelData, &cmi, &bank);
     printf("PASS GunAimAimsAndFires\n");
     testPointSeesPlayerNeedsRangeAndAClearLine(runtime);

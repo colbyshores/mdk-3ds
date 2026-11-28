@@ -32,7 +32,7 @@ void ScriptRuntime::selectTarget(MdkObject* obj) {
 // of the named type, other than obj. The type compare is case-insensitive (C# Is).
 MdkObject* ScriptRuntime::firstOther(MdkObject* obj, const std::string& type, int32_t instance) {
     const int32_t kAnyInstance = -1;
-    for (std::deque<MdkObject>::iterator it = objects_.begin(); it != objects_.end(); ++it) {
+    for (ObjectList::iterator it = objects_.begin(); it != objects_.end(); ++it) {
         MdkObject& other = *it;
         if (&other == obj || other.dead || other.arena != obj->arena) {
             continue;
@@ -51,7 +51,7 @@ MdkObject* ScriptRuntime::firstOther(MdkObject* obj, const std::string& type, in
 void ScriptRuntime::attachTo(MdkObject* obj, int32_t pointA, int32_t pointB,
                              const std::string& name) {
     MdkObject* found = nullptr;
-    for (std::deque<MdkObject>::iterator it = objects_.begin(); it != objects_.end(); ++it) {
+    for (ObjectList::iterator it = objects_.begin(); it != objects_.end(); ++it) {
         MdkObject& other = *it;
         if (&other == obj || other.dead || isRemoved(&other) || other.arena != obj->arena) {
             continue;
@@ -100,7 +100,7 @@ MdkObject* ScriptRuntime::findObject(MdkObject* obj, const std::string& type, in
     MdkObject* best = nullptr;
     float bestDistance = FLT_MAX;
     int32_t count = 0;
-    for (std::deque<MdkObject>::iterator it = objects_.begin(); it != objects_.end(); ++it) {
+    for (ObjectList::iterator it = objects_.begin(); it != objects_.end(); ++it) {
         float distance = 0.0f;
         if (!eligible(*it, &distance)) {
             continue;
@@ -118,7 +118,7 @@ MdkObject* ScriptRuntime::findObject(MdkObject* obj, const std::string& type, in
         return best;
     }
     int32_t selected = rng_.next(count);
-    for (std::deque<MdkObject>::iterator it = objects_.begin(); it != objects_.end(); ++it) {
+    for (ObjectList::iterator it = objects_.begin(); it != objects_.end(); ++it) {
         float distance = 0.0f;
         if (!eligible(*it, &distance)) {
             continue;
@@ -136,7 +136,7 @@ MdkObject* ScriptRuntime::findObject(MdkObject* obj, const std::string& type, in
 void ScriptRuntime::linkPartners(MdkObject* obj, const std::string& type) {
     const float kRangeSquared = 10000.0f;
     std::vector<MdkObject*> loose;
-    for (std::deque<MdkObject>::iterator it = objects_.begin(); it != objects_.end(); ++it) {
+    for (ObjectList::iterator it = objects_.begin(); it != objects_.end(); ++it) {
         MdkObject& other = *it;
         if (other.dead || other.arena != obj->arena ||
             !iequalsType(other.type_name, type)) {
@@ -184,7 +184,7 @@ void ScriptRuntime::linkPartners(MdkObject* obj, const std::string& type) {
 int32_t ScriptRuntime::lastFollowerId(const MdkObject* leader) const {
     bool found = false;
     int32_t maxId = 0;
-    for (std::deque<MdkObject>::const_iterator it = objects_.begin(); it != objects_.end(); ++it) {
+    for (ObjectList::const_iterator it = objects_.begin(); it != objects_.end(); ++it) {
         const MdkObject& other = *it;
         if (other.dead || other.leader != leader) {
             continue;
@@ -203,7 +203,7 @@ int32_t ScriptRuntime::lastFollowerId(const MdkObject* leader) const {
 MdkObject* ScriptRuntime::lastChainLink(const MdkObject* leader) {
     const int32_t kChainCommand = 30;
     MdkObject* best = nullptr;
-    for (std::deque<MdkObject>::iterator it = objects_.begin(); it != objects_.end(); ++it) {
+    for (ObjectList::iterator it = objects_.begin(); it != objects_.end(); ++it) {
         MdkObject& other = *it;
         if (&other == leader || other.dead || other.arena != leader->arena) {
             continue;
@@ -434,7 +434,7 @@ void ScriptRuntime::commandObjects(MdkObject* sender, int32_t command, int32_t t
         return;
     }
     int32_t formationIndex = 0;
-    for (std::deque<MdkObject>::iterator it = objects_.begin(); it != objects_.end(); ++it) {
+    for (ObjectList::iterator it = objects_.begin(); it != objects_.end(); ++it) {
         MdkObject* receiver = &(*it);
         if (receiver == sender || receiver->dead || receiver->arena != sender->arena) {
             continue;

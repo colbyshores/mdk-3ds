@@ -102,7 +102,7 @@ void RopeView::draw(MdkRenderer renderer, const scripts::ScriptRuntime& runtime,
     queued_.clear();
     const float halfExtent = fabsf(camera.projection[5]) > 0.0f ? 1.0f / fabsf(camera.projection[5])
                                                                 : 1.0f;
-    const std::deque<scripts::MdkObject>& objects = runtime.objects();
+    const scripts::ObjectList& objects = runtime.objects();
     for (size_t i = 0; i < objects.size(); i++) {
         const scripts::MdkObject& obj = objects[i];
         if (obj.rope_mask == 0 || !obj.visible || obj.dead) {
