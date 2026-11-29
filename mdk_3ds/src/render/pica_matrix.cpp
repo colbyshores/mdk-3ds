@@ -339,8 +339,42 @@ bool depthPasses(const DepthState& state, float zNdc, float stored) {
     if (!state.test) {
         return true;
     }
-    // GPU_LEQUAL. See the note on the equality at the declaration.
-    return storedDepth(zNdc) <= stored;
+    // GPU_GEQUAL (the reversed map: nearer stores more). See the note on the
+    // equality at the declaration.
+    return storedDepth(zNdc) >= stored;
+}
+
+float toF24(float value) {
+    // 1.7.16: a float's 23 mantissa bits rounded to 16 (to nearest, ties away),
+    // the exponent and sign kept. A model of the rasteriser's own rounding,
+    // which is not documented: on the reversed map the answer does not depend
+    // on it (an f24 step near 0 is far below a buffer unit), only the old-map
+    // control does. Denormals and zero pass through; the range the depth path
+    // sees (|z| <= 2) never nears the f24's exponent limits.
+    uint32_t bits = 0;
+    memcpy(&bits, &value, sizeof(bits));
+    if ((bits & 0x7F800000u) == 0u) {
+        return value;
+    }
+    bits = (bits + 0x40u) & ~0x7Fu;
+    float out = 0.0f;
+    memcpy(&out, &bits, sizeof(out));
+    return out;
+}
+
+float storedShadowDepth(float zNdc) {
+    return zNdc * kShadowDepthMapScale + kShadowDepthMapOffset;
+}
+
+uint32_t storedDepthWord(float zNdc) {
+    const float stored = toF24(toF24(zNdc) * kDepthMapScale + kDepthMapOffset);
+    if (!(stored > 0.0f)) {
+        return 0u;
+    }
+    if (stored >= 1.0f) {
+        return 0x00FFFFFFu;
+    }
+    return (uint32_t)(stored * 16777215.0f + 0.5f);
 }
 
 EyePlan eyePlan(float slider, float separation, float convergence) {

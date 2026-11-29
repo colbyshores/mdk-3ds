@@ -274,19 +274,22 @@ static void installStencil(RendererC3D* r, int mode) {
 // gates colour is exactly the sort of thing this host cannot check, so nothing
 // here relies on the answer.
 //
-// GPU_LEQUAL and not GPU_LESS: a fragment exactly on the far plane stores
-// exactly the value the buffer was cleared to, so a strict LESS would reject the
-// far plane itself. The oracle says LESS_OR_EQUAL (Renderer.cs:605), and
-// `pica::depthPasses` pins that tie.
+// GPU_GEQUAL, the oracle's LESS_OR_EQUAL on the REVERSED map (pica_matrix.h,
+// THE MAP IS REVERSED: nearer stores more), and not GPU_GREATER: a fragment
+// exactly on the far plane stores exactly the value the buffer was cleared to
+// (0), so a strict GREATER would reject the far plane itself; ties still go to
+// the later draw. `pica::depthPasses` pins it. The sun-shadow map's pass keeps
+// its own convention (DepthState::sunMap): LEQUAL against its z + 1 map.
 static void installDepthState(RendererC3D* r, mdk::pica::DepthState state) {
     C3D_DepthTest(state.test,
                   state.test && !state.reset && !state.always
-                      ? (state.equal ? GPU_EQUAL : GPU_LEQUAL)
+                      ? (state.equal ? GPU_EQUAL : state.sunMap ? GPU_LEQUAL : GPU_GEQUAL)
                       : GPU_ALWAYS,
                   state.reset ? GPU_WRITE_DEPTH : state.write ? GPU_WRITE_ALL : GPU_WRITE_COLOR);
     r->depthTest = state.test;
     r->depthWrite = state.write;
     r->depthAlways = state.always;
+    r->depthSunMap = state.sunMap;
 }
 
 // The host-readable factor to the GPU's. The switch is exhaustive over the

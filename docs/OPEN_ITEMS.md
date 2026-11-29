@@ -288,6 +288,11 @@ missing fan sparks; the GUNT_2 debris piece was a port bug, fixed and pinned
   no runtime binding.
 - Review-21 caveat: the post-camera solid refresh pins only the current arena, not
   the C#'s `SolidArenas`.
+- **SUPERSEDED 2026-11-29 (fix/3ds-reversed-depth): the eyes' map is now REVERSED** --
+  `C3D_DepthMap(true, -1.0f, 0.0f)` + `GPU_GEQUAL` + clear 0 (near 1, far 0), because the
+  `z + 1` map below rounded distant depth to a 2^-17 grid and the depth layers tied their base
+  past a few hundred units (the owner's distant flicker in LEVEL6). The sun map keeps the old
+  pair. `pica_matrix.h` THE MAP IS REVERSED has the arithmetic; the entry below is history.
 - **The C3D depth state is CLOSED (2026-11-02, batch 29).** The backend installs
   the oracle's `LESS_OR_EQUAL` test with the per-pass write rule
   (`pica::depthStateForPass`, `Renderer.cs:606-607`) and clears the depth to the

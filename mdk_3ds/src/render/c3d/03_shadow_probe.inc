@@ -123,7 +123,7 @@ static void testNativeShadowWrites(RendererC3D* r) {
     if (target && probe && rampProbe && quad && back && seen && rampSeen &&
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW)) {
         // Clip space through the identity: the whole target, z -0.5 -> depth 0.5
-        // (pica::kDepthMapScale z + kDepthMapOffset).
+        // (pica::kShadowDepthMapScale z + kShadowDepthMapOffset: the map's own).
         static const int kTestCorners = 6;
         static const int kRampTestMiddle = 0x37;
         static const float kCorners[kTestCorners][2] = {
@@ -159,8 +159,8 @@ static void testNativeShadowWrites(RendererC3D* r) {
         C3D_TexEnvBufUpdate(C3D_Both, 0);
         r->hazeOn = false;
         r->lightStageOn = false;
-        C3D_DepthMap(mdk::pica::kDepthMapIsZBuffer, mdk::pica::kDepthMapScale,
-                     mdk::pica::kDepthMapOffset);
+        C3D_DepthMap(mdk::pica::kDepthMapIsZBuffer, mdk::pica::kShadowDepthMapScale,
+                     mdk::pica::kShadowDepthMapOffset);
         installDepthState(r, mdk::pica::DepthState{false, false});
         installAlphaTest(r, -1, true);
         writeBlendState(r, mdk::pica::kBlendReplace, -3, -3);   // castShadows' own

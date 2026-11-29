@@ -32,9 +32,10 @@
 //       System.Numerics perspective, right-handed); PICA's is [-1,0], and
 //       `row[2] -= row[3]` on the combined matrix converts one to the other.
 //       Once. Not twice. The depth test is then ON, with the oracle's
-//       LESS_OR_EQUAL, because the map this backend installs stores 0 at the
-//       near plane and 1 at the far — see mdk::pica::kDepthMapScale and the
-//       evidence recorded there.
+//       LESS_OR_EQUAL spelled GPU_GEQUAL, because the map this backend
+//       installs is REVERSED -- 1 at the near plane, 0 at the far -- for the
+//       24-bit floats' precision at distance; see mdk::pica::kDepthMapScale
+//       and the evidence recorded there.
 //   (B) culling: kSolidCull = GPU_CULL_FRONT_CCW, MEASURED 2026-11-17 in the
 //       emulator: visible faces arrive clockwise on screen, so back-face
 //       culling culls the CCW ones. The reasoned GPU_CULL_BACK_CCW that stood

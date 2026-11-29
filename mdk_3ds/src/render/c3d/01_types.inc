@@ -680,6 +680,7 @@ struct RendererC3D {
     bool depthTest = true;
     bool depthWrite = true;
     bool depthAlways = false;   // DepthState::always (Kurt's Over pass)
+    bool depthSunMap = false;   // DepthState::sunMap: the sun map's LEQUAL is installed
     // The stencil use installed (kStencil*, 03_frame_state.inc installStencil),
     // cached as the depth state is: C3D_StencilTest dirties the effect block too.
     int stencilMode = -1;

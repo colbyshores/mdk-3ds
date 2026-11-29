@@ -3,7 +3,10 @@
 //
 // THE C# FILE IS THE SPECIFICATION: tests/Mdk.Game.Tests/LayerTests.cs and
 // tests/Mdk.Game.Tests/DepthPullTests.cs. Same synthetic arenas, same
-// expectations, same two level-6 arenas, same camera.
+// expectations, same two level-6 arenas, same camera -- EXCEPT THE ORDER
+// (docs/DIVERGENCES.md D10): the C# stacks a plane biggest first, the port in
+// the file's order, as MDKD3D.EXE paints a BSP node's list. Where the two
+// disagree the test says what the original shows, and says so.
 //
 // WHY THE DEPTH LAYERS MATTER. The original draws without a depth buffer,
 // back to front, so a poster in its wall's plane simply covers it. With a
@@ -173,6 +176,26 @@ void testOfTwoEqualTrianglesTheLaterIsOnTop() {
     checkLayers("OfTwoEqualTrianglesTheLaterIsOnTop", flat(triangles), expected);
 }
 
+// D10: A DETAIL LISTED BEFORE THE SURFACE IT LIES ON IS PAINTED UNDER IT. The
+// original paints a node's list in file order with no depth buffer, so a small
+// triangle that comes first is covered by the big one after it -- the C#'s area
+// rank would put it on top. LEVEL6's pyramid and mirror room are this case: a
+// dark stripe listed before the mirror tile it overlaps.
+void testAnEarlierDetailIsUnderTheLaterSurface() {
+    std::vector<std::vector<Vec2f> > triangles;
+    std::vector<Vec2f> poster;
+    poster.push_back(Vec2f{1.0f, 1.0f});
+    poster.push_back(Vec2f{1.0f, 2.0f});
+    poster.push_back(Vec2f{2.0f, 1.0f});
+    triangles.push_back(poster);
+    triangles.push_back(wall());
+
+    std::vector<int32_t> expected;
+    expected.push_back(0);
+    expected.push_back(1);
+    checkLayers("AnEarlierDetailIsUnderTheLaterSurface", flat(triangles), expected);
+}
+
 void testOtherPlanesStayFlat() {
     std::vector<std::vector<Vec2f> > triangles;
     triangles.push_back(wall());
@@ -211,11 +234,13 @@ void testADeepStackKeepsItsLayersApart() {
     checkLayers("ADeepStackKeepsItsLayersApart", flat(triangles), expected);
 }
 
-// The retail stacks past upstream's cap (D9): the pairs that shared layer 3,
-// `over` now above `under`. LEVEL6 OLYM_7's pyramid corner, a dark sliver (585)
-// on a mirror (589); LEVEL5 MUSE_4's glass floor, a dark triangle (61) on a
-// pane (18), and the level's deepest stack, which reaches layer 9.
-void testRetailStacksPastTheOldCap(const MdkData& data) {
+// Retail pairs, `over` above `under` -- the one the original paints later in
+// its node's list (D10). LEVEL6 OLYM_7's pyramid corner: the mirror (589) over
+// the dark sliver (585) listed before it, where upstream's area rank put the
+// sliver on top; LEVEL5 MUSE_4's glass floor, a dark triangle (61) on a pane
+// (18) listed before it. `highest` is the arena's deepest stack in file order
+// (it was 4 and 9 under the area rank).
+void testRetailStacksInFileOrder(const MdkData& data) {
     struct Pair {
         const char* file;
         const char* arena;
@@ -224,8 +249,8 @@ void testRetailStacksPastTheOldCap(const MdkData& data) {
         int32_t highest;
     };
     const Pair pairs[] = {
-        {"TRAVERSE/LEVEL6/LEVEL6O.MTO", "OLYM_7", 585, 589, 4},
-        {"TRAVERSE/LEVEL5/LEVEL5O.MTO", "MUSE_4", 61, 18, 9},
+        {"TRAVERSE/LEVEL6/LEVEL6O.MTO", "OLYM_7", 589, 585, 1},
+        {"TRAVERSE/LEVEL5/LEVEL5O.MTO", "MUSE_4", 61, 18, 4},
     };
     for (const Pair& pair : pairs) {
         std::vector<uint8_t> bytes;
@@ -282,7 +307,11 @@ void testLevel6Arenas(const MdkData& data) {
         }
     }
 
-    // OLYM_7: a dark floor triangle (2) under a mirror tile (56).
+    // OLYM_7: a mirror tile (56) over the dark floor triangle (2) listed before
+    // it. The C# test says the opposite (AFloorHalfUnderAMirrorTileIsOverIt):
+    // its area rank put the dark floor on top. MDKD3D.EXE paints 2, then 56,
+    // with no depth buffer (D10), so the mirror is what the original shows --
+    // the mirror room's "missing panels" were this.
     Arena* mirrors = mto.getArena("OLYM_7");
     if (!mirrors) {
         printf("  FAIL: OLYM_7 did not parse\n");
@@ -294,7 +323,7 @@ void testLevel6Arenas(const MdkData& data) {
             failures++;
         } else {
             LAYER_CHECK(layers.size() > 56 && layers.size() > 2);
-            LAYER_CHECK(layers[2] > layers[56]);
+            LAYER_CHECK(layers[56] > layers[2]);
         }
     }
 }
@@ -553,9 +582,10 @@ int runDepthLayerTests(const formats::MdkData& data) {
     testNeighboursSharingAnEdgeStayFlat();
     testPosterOnAPosterIsTwoLayersUp();
     testOfTwoEqualTrianglesTheLaterIsOnTop();
+    testAnEarlierDetailIsUnderTheLaterSurface();
     testOtherPlanesStayFlat();
     testADeepStackKeepsItsLayersApart();
-    testRetailStacksPastTheOldCap(data);
+    testRetailStacksInFileOrder(data);
     testLevel6Arenas(data);
     testPlainTrianglesStayPut();
     testFrustumSphere();

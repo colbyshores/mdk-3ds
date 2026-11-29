@@ -218,7 +218,8 @@ static bool buildEyeTargets(RendererC3D* r, int sx, int sy) {
     // file can: these are the numbers the frame actually installs, read back
     // from the same constants the frame installs, so a run on hardware records
     // the state even when nobody can see the screen.
-    mdk::log3dsPrintf("depth: map z*%.1f+%.1f near=%.4f far=%.4f clear=0x%06x test=LEQUAL",
+    mdk::log3dsPrintf("depth: map z*%.1f+%.1f near=%.4f far=%.4f clear=0x%06x test=GEQUAL "
+                      "(reversed)",
                       (double)mdk::pica::kDepthMapScale,
                       (double)mdk::pica::kDepthMapOffset,
                       (double)mdk::pica::storedDepth(-1.0f),
@@ -504,10 +505,13 @@ static bool buildEyeTargets(RendererC3D* r, int sx, int sy) {
     // THE SCENE INSETS' DEPTH QUAD (drawSceneInsets), written once: six corners
     // over the whole clip square, just inside the far clip plane (the PICA's clip
     // z runs [-w, 0], and 0 itself is the edge a rasteriser may reject). The
-    // stored depth z + 1 is the far value to within a few units of the buffer's
-    // 24 bits. The diagnostic uses the scratch's first 120 bytes.
+    // stored depth (-z on the reversed map, pica_matrix.h) is 1e-8, which the
+    // 24-bit word holds as 0 -- the clear's own far value (2^-24 is 6e-8) --
+    // so the inset's scene passes GEQUAL over it out to the far plane. (At
+    // -1e-6 it stored ~17 units and rejected geometry past ~19,200 units.)
+    // The diagnostic uses the scratch's first 120 bytes.
     {
-        static const float kZ = -1.0e-6f;
+        static const float kZ = -1.0e-8f;
         const float quad[6][5] = {{-1.0f, -1.0f, kZ, 0.0f, 0.0f}, {1.0f, -1.0f, kZ, 0.0f, 0.0f},
                                   {1.0f, 1.0f, kZ, 0.0f, 0.0f},   {-1.0f, -1.0f, kZ, 0.0f, 0.0f},
                                   {1.0f, 1.0f, kZ, 0.0f, 0.0f},   {-1.0f, 1.0f, kZ, 0.0f, 0.0f}};

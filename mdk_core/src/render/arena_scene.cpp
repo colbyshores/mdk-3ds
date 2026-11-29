@@ -20,8 +20,9 @@ namespace {
 //
 // THE HIGHEST LAYER IS 15, NOT UPSTREAM'S 3 (docs/DIVERGENCES.md D9). The rule
 // for two pieces of geometry in the same place is one rule: of two overlapping
-// triangles of a plane, the smaller is a layer above the bigger, and the
-// renderer draws a layer nearer in depth (render/depth_pull.h). A cap breaks
+// triangles of a plane, the later in the data is a layer above the earlier (the
+// original's paint order, D10), and the renderer draws a layer nearer in depth
+// (render/depth_pull.h). A cap breaks
 // that rule exactly where the level stacks deepest: every triangle past the cap
 // shares the cap's layer with what it lies on, the two have the same depth, and
 // the depth test picks a winner per pixel from rounding -- on every backend,
@@ -305,18 +306,29 @@ bool DepthLayersBuilder::step(int32_t budget) {
     while (assignValid_ && spent < budget) {
         std::vector<Entry>& plane = planes_.find(assignKey_)->second;
         if (!planeSorted_) {
+            // THE ORIGINAL'S PAINT ORDER, NOT UPSTREAM'S AREA RANK (D10). The
+            // C# sorts a plane biggest first and puts each smaller triangle on
+            // top of the bigger ones it overlaps. MDKD3D.EXE has no depth
+            // buffer (ZENABLE 0 in its only render-state block, 0x470dc0) and
+            // paints a BSP node's list in increasing triangle index, unsorted
+            // (0x40b7f0, called from the back-to-front walk 0x40b9fc), so of
+            // two overlapping coplanar triangles THE LATER ONE IN THE FILE IS
+            // THE ONE SEEN. Over every arena of levels 3-8 the two rules
+            // disagree on 421 of 2,009 such pairs, 296 of them a mirror under
+            // a dark triangle the original paints over (LEVEL6 OLYM_7's mirror
+            // room and pyramid: the "missing mirror panels", 2026-11-29). 22
+            // more pairs sit in different node lists, whose order the walk
+            // decides by the eye: file order is kept for those too (they are
+            // same-material repeats in every case counted).
             std::sort(plane.begin(), plane.end(), [](const Entry& a, const Entry& b) {
-                if (a.area != b.area) {
-                    return a.area > b.area;
-                }
                 return a.triangle < b.triangle;
             });
             planeSorted_ = true;
             assignI_ = 1;
             assignJ_ = 0;
         }
-        // Each smaller triangle goes one layer above the highest bigger one
-        // it overlaps (the C# Layers.Stack).
+        // Each triangle goes one layer above the highest EARLIER one it
+        // overlaps (the C# Layers.Stack, over the file's order).
         while (assignI_ < plane.size() && spent < budget) {
             const int32_t triangle = plane[assignI_].triangle;
             while (assignJ_ < assignI_ && spent < budget) {
@@ -499,9 +511,9 @@ bool ArenaSceneBuilder::step(int32_t maxTriangles) {
     const std::vector<formats::Vec3f>& positions = arena_->vertices();
     if (phase_ == Phase::Setup) {
         // The triangles' depth layers: the C# Levels.Of, computed once per arena
-        // (the C# keeps them in the ArenaView). A detail lying in the plane of a
-        // bigger surface is a layer above it, and the renderer pulls it towards
-        // the eye so the two do not fight for the same depth. Sliced like the
+        // (the C# keeps them in the ArenaView). A triangle lying in the plane of
+        // an earlier one it overlaps is a layer above it (D10), and the renderer
+        // pulls it towards the eye so the two do not fight for the same depth. Sliced like the
         // loop below: the per-plane stacking is quadratic in a plane's size
         // and was the first sync's whole cost when it ran unsliced. Measured on
         // the Old 3DS (L7 walk, DANT_2's build at the corridor crossing): 600

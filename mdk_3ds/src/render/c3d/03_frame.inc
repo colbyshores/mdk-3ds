@@ -194,20 +194,19 @@ void mdk_render_begin_frame(MdkRenderer rr, const MdkFrameParams* params) {
     // that is not cleared keeps the previous frame's picture, and the right
     // buffer starts being displayed the moment the slider goes up.
     //
-    // The depth is cleared to the BUFFER'S MAXIMUM.
+    // The depth is cleared to 0, THE FAR PLANE'S VALUE.
     //
-    // The frame's depth map stores 0 at the near plane and 1 at the far, so
-    // the value that accepts every fragment before one is drawn is the top
-    // of the buffer, not the bottom. The devkitPro examples clear to 0 and
-    // that is correct for them: citro3d's own default map is the reversed
-    // range (see mdk::pica::kDepthMapScale for both pairings). Clearing to
-    // 0 with this map rejects everything, which is a screen showing only the
-    // clear colour and no error.
+    // The frame's depth map is reversed (pica_matrix.h, THE MAP IS REVERSED):
+    // 1 at the near plane, 0 at the far, tested GEQUAL. So the value that
+    // accepts every fragment before one is drawn is the bottom of the buffer
+    // -- the devkitPro examples' clear, with citro3d's own default reversed
+    // map. Clearing to the top with this map rejects everything, which is a
+    // screen showing only the clear colour and no error.
     //
     // The value is the raw fill pattern GX_MemoryFill writes into the
     // DEPTH24_STENCIL8 buffer (measured: C3D_FrameBufClear passes
-    // `clearDepth` straight to GX_MemoryFill as the fill value), and
-    // 0x00FFFFFF is the 24-bit maximum under either byte order of the word.
+    // `clearDepth` straight to GX_MemoryFill as the fill value), and 0 is
+    // 0 under either byte order of the word, the stencil included.
     //
     // THE BACKDROP KEEP (the scripts' sky mode -1, e.g. level 3's closed HMO_3; C#
     // Backdrop.Keep loads the scene target instead of clearing it; package #15): each

@@ -784,17 +784,19 @@ void testTheDiscardIsAlphaAboveZero() {
     PICA_CHECK(mdk::pica::alphaTestPasses(128));
 }
 
-void testTheDepthMapIncreasesWithDistance() {
+void testTheDepthMapIsReversed() {
     // The converted NDC z runs [-1,0]: -1 at the near plane, 0 at the far. The
-    // stored depth must INCREASE with distance, or the test function that keeps
-    // nearer fragments would keep farther ones instead and the scene would be
-    // occluded by its own background. A sign error in the map, or in the
-    // [0,1] -> [-1,0] conversion, lands here.
-    PICA_CHECK(mdk::pica::storedDepth(-1.0f) < mdk::pica::storedDepth(-0.5f));
-    PICA_CHECK(mdk::pica::storedDepth(-0.5f) < mdk::pica::storedDepth(0.0f));
+    // map is REVERSED (pica_matrix.h, THE MAP IS REVERSED): the stored depth
+    // DECREASES with distance, 1 at the near plane and 0 at the far, and the
+    // test that keeps nearer fragments is GEQUAL. A sign error in the map, in
+    // the [0,1] -> [-1,0] conversion, or a test function left LEQUAL, lands here.
+    PICA_CHECK(mdk::pica::storedDepth(-1.0f) > mdk::pica::storedDepth(-0.5f));
+    PICA_CHECK(mdk::pica::storedDepth(-0.5f) > mdk::pica::storedDepth(0.0f));
+    PICA_CHECK(mdk::pica::storedDepth(-1.0f) == 1.0f);
+    PICA_CHECK(mdk::pica::storedDepth(0.0f) == 0.0f);
 
     // And the whole frustum stays inside the buffer's [0,1], so the 24-bit clear
-    // is at or above everything the frame can produce. The loop counter is an
+    // is at or below everything the frame can produce. The loop counter is an
     // int and the float is derived from it (AGENTS.md R5, T2).
     for (int i = 0; i <= 100; i++) {
         const float z = -(float)(100 - i) / 100.0f;
@@ -802,8 +804,13 @@ void testTheDepthMapIncreasesWithDistance() {
         PICA_CHECK(depth >= 0.0f && depth <= 1.0f);
     }
 
-    // The cleared buffer really is the top of that range.
-    PICA_CHECK(kClearedDepth == 1.0f);
+    // The cleared buffer really is the bottom of that range: the far plane.
+    PICA_CHECK(kClearedDepth == 0.0f);
+    // The sun-shadow map keeps its own convention: 0 nearest the sun, its
+    // clear the top (03_shadows.inc castShadows).
+    PICA_CHECK(mdk::pica::storedShadowDepth(-1.0f) == 0.0f);
+    PICA_CHECK(mdk::pica::storedShadowDepth(0.0f) == 1.0f);
+    PICA_CHECK(mdk::pica::kShadowDepthClearValue == 0x00FFFFFFu);
 }
 
 void testTheClearedBufferAcceptsTheWholeFrustum() {
@@ -811,15 +818,72 @@ void testTheClearedBufferAcceptsTheWholeFrustum() {
 
     // The near plane passes, and strictly.
     PICA_CHECK(mdk::pica::depthPasses(solid, -1.0f, kClearedDepth));
-    PICA_CHECK(mdk::pica::storedDepth(-1.0f) < kClearedDepth);
+    PICA_CHECK(mdk::pica::storedDepth(-1.0f) > kClearedDepth);
 
-    // The FAR plane passes ONLY because the test is LESS_OR_EQUAL: it stores
-    // exactly the value the buffer was cleared to. A strict GPU_LESS would
-    // reject the far plane and anything coplanar with it -- invisible geometry
-    // with no error, which is the failure mode this whole file exists to catch.
-    // The oracle's compare_op is LESS_OR_EQUAL (Renderer.cs:606).
+    // The FAR plane passes ONLY because the test is the oracle's LESS_OR_EQUAL
+    // (GEQUAL on this map): it stores exactly the value the buffer was cleared
+    // to. A strict GREATER would reject the far plane and anything coplanar
+    // with it -- invisible geometry with no error. The oracle's compare_op is
+    // LESS_OR_EQUAL (Renderer.cs:606).
     PICA_CHECK(mdk::pica::storedDepth(0.0f) == kClearedDepth);
     PICA_CHECK(mdk::pica::depthPasses(solid, 0.0f, kClearedDepth));
+}
+
+// THE PRECISION THE REVERSAL IS FOR (2026-11-29, the mirror room's distant
+// flicker). A depth layer pulled by layer/256 of its distance must store a
+// STRICTLY nearer depth than its base at every distance in the frustum, through
+// the PICA's arithmetic as storedDepthWord models it (the interpolated z/w in
+// f24, the map in f24, the 24-bit word). With the old map (z + 1) layer 1 tied
+// its base from about 300 units on; on the reversed map it never ties. The
+// projection is the game's (near 0.5, far 20000, follow_camera.h), the eye's
+// clip z its -n f / (f - n), and every distance from 20 to 18000 units in 1%
+// steps is tried, with a jitter of a fraction of a unit (a pixel's own depth).
+void testADepthLayerStaysNearerAtEveryDistance() {
+    const float kN = 0.5f;
+    const float kF = 20000.0f;
+    const float eyeClipZ = -kN * kF / (kF - kN);
+    int tried = 0;
+    int ties = 0;
+    int ties2 = 0;
+    for (int step = 0; step < 700; step++) {
+        const float distance = 20.0f * powf(1.01f, (float)step);
+        if (distance > 18000.0f) {
+            break;
+        }
+        for (int jitter = 0; jitter < 8; jitter++) {
+            const float d = distance + 0.125f * (float)jitter;
+            const float base = kF / (kF - kN) * (1.0f - kN / d) - 1.0f;
+            for (int layer = 1; layer <= 2; layer++) {
+                const float share = (float)layer / 256.0f;
+                const float pulled = base + share / (1.0f - share) * eyeClipZ / d;
+                const uint32_t baseWord = mdk::pica::storedDepthWord(base);
+                const uint32_t pulledWord = mdk::pica::storedDepthWord(pulled);
+                if (!(pulledWord > baseWord)) {
+                    (layer == 1 ? ties : ties2)++;
+                }
+            }
+            tried++;
+        }
+    }
+    PICA_CHECK(tried > 4000);
+    PICA_CHECK(ties == 0);
+    PICA_CHECK(ties2 == 0);
+    // Not vacuous: the model is the arithmetic that failed. The same pull
+    // through the OLD map's arithmetic (f24(z + 1)) ties at 1000 units.
+    const float d = 1000.0f;
+    const float base = kF / (kF - kN) * (1.0f - kN / d) - 1.0f;
+    const float pulled = base + (1.0f / 256.0f) / (1.0f - 1.0f / 256.0f) * eyeClipZ / d;
+    int oldTies = 0;
+    for (int jitter = 0; jitter < 64; jitter++) {
+        const float dz = 1.0e-6f * (float)jitter;
+        if (mdk::pica::toF24(mdk::pica::toF24(base + dz) + 1.0f) ==
+            mdk::pica::toF24(mdk::pica::toF24(pulled + dz) + 1.0f)) {
+            oldTies++;
+        }
+    }
+    PICA_CHECK(oldTies > 0);
+    printf("  depth layers: %d distances x2 layers, 0 ties on the reversed map; "
+           "the old map ties %d/64 at 1000 units\n", tried, oldTies);
 }
 
 void testNearerFragmentsWinAndFartherOnesLose() {
@@ -863,9 +927,9 @@ void testTheRealMatrixPutsTheNearPlaneNearest() {
 
     const float zs[3] = {-4.0f, -8.0f, -16.0f};
     const float wantNdc[3] = {-1.0f, -0.5f, -0.25f};
-    const float wantDepth[3] = {0.0f, 0.5f, 0.75f};
+    const float wantDepth[3] = {1.0f, 0.5f, 0.25f};   // the reversed map: 1 - |zNdc|
 
-    float previous = -1.0f; // below every stored depth: the first one must pass
+    float previous = 2.0f; // above every stored depth: the first one must pass
     for (int i = 0; i < 3; i++) {
         const float p[4] = {0, 0, zs[i], 1};
         float clip[4];
@@ -878,7 +942,7 @@ void testTheRealMatrixPutsTheNearPlaneNearest() {
 
         const float depth = mdk::pica::storedDepth(zNdc);
         PICA_CHECK(depth == wantDepth[i]);
-        PICA_CHECK(depth > previous);
+        PICA_CHECK(depth < previous);   // farther stores less (reversed)
         previous = depth;
     }
 }
@@ -2644,7 +2708,7 @@ void testTheSunsShadow() {
         // The caster pass: the PC's x and y, and a clip z whose STORED depth (the
         // backend's depth map) is the PC's 0-1 depth.
         PICA_CHECK(atCaster[0] == atPc[0] && atCaster[1] == atPc[1] && atCaster[3] == 1.0f);
-        PICA_CHECK(fabsf(mdk::pica::storedDepth(atCaster[2]) - atPc[2]) < 1.0e-6f);
+        PICA_CHECK(fabsf(mdk::pica::storedShadowDepth(atCaster[2]) - atPc[2]) < 1.0e-6f);
         PICA_CHECK(atCaster[2] >= -1.0f && atCaster[2] <= 0.0f);   // inside the PICA's clip z
         // The caster shader's own depth (clip z + w) is the same number.
         PICA_CHECK(fabsf((atCaster[2] + atCaster[3]) - atPc[2]) < 1.0e-6f);
@@ -3092,8 +3156,9 @@ int runPicaMatrixTests() {
     testTheBlendedPassUsesTheOraclesFactors();
     testAddDiffersOnlyInTheDestinationColour();
     testTheDiscardIsAlphaAboveZero();
-    testTheDepthMapIncreasesWithDistance();
+    testTheDepthMapIsReversed();
     testTheClearedBufferAcceptsTheWholeFrustum();
+    testADepthLayerStaysNearerAtEveryDistance();
     testNearerFragmentsWinAndFartherOnesLose();
     testTheRealMatrixPutsTheNearPlaneNearest();
     testTheEyePlanFollowsTheSlider();

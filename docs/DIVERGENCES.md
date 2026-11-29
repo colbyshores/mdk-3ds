@@ -305,9 +305,54 @@ occupying the same space, do this" -- one rule, everywhere.
   oracle does (`DrawDepth`, `EnhancedVertexUniforms`); the 3DS already did. The rule is written
   once in `mdk_core/src/render/depth_pull.h`.
 
+## D10. The depth layers follow the original's paint order, not upstream's area rank
+
+A **correction towards the original**, departing from upstream, made 2026-11-29 after the
+owner's photos of LEVEL6's mirror room showed mirror panels missing (dark triangles where the
+original shows mirror) -- on the console and on this port's Linux build alike.
+
+- **What the original does** (Ghidra, `MDKD3D.EXE`, `/tmp/kilo/ghidra-findings.md` at the time;
+  addresses are the binary's): no depth buffer at all -- its one render-state block
+  `0x470dc0` writes ZENABLE 0 and ZWRITEENABLE 0, and nothing else ever sets them. The arena is
+  painted by a back-to-front BSP walk (`0x40b9fc`: far child, the node's list for the eye's
+  side, near child), and a node's list is painted by `0x40b7f0` **in increasing triangle index,
+  unsorted**, each triangle clipped and appended to the execute buffer at once. Mirrors
+  (materials -990..-1010) are ordinary triangles in that stream (their uv from screen space).
+  So of two overlapping triangles of one plane in one list, **the later one in the file is the
+  one seen.** Only objects go through a depth sort (`qsort` `0x479e26`).
+- **What upstream does.** `src/game/level/Layers.h`: a plane's triangles sorted **biggest
+  first**, each one layer above the bigger ones it overlaps -- smaller on top, whatever the
+  file says. Its own test `AFloorHalfUnderAMirrorTileIsOverIt` pins OLYM_7's dark floor
+  triangle 2 over mirror tile 56; the original paints 56 after 2.
+- **Measured** over every arena AND corridor (`LEVELnO.SNI`) of LEVEL3-8: 6,478 overlapping
+  coplanar pairs, 6,436 in one node list. The area rank and the file order disagree on **765**
+  of them (421 in the arenas), **296** involving a mirror -- the pyramid's faces (black stripes
+  569-575, 602-608 over mirror tiles 576-580, 609-613) and the mirror room. The other 42 pairs
+  sit in different node lists, where the walk orders them by the eye; the 22 of them in arenas
+  are same-material repeats, and file order is kept for all of them.
+- **What this port does now.** `DepthLayersBuilder` (`render/arena_scene.cpp`) sorts a plane by
+  triangle index and stacks each triangle one layer above the highest EARLIER one it overlaps:
+  the original's paint order, expressed in depth layers. The deepest stack in the retail data
+  is 4 (MUSE_4; it was 9 under the area rank), so D9's raised cap is now headroom. Tests:
+  `layer_tests.cpp` `AnEarlierDetailIsUnderTheLaterSurface`, and the retail pins say what the
+  original shows (OLYM_7 56 over 2, 589 over 585); the area rank fails all four. D9's table
+  and its "price" figures (MUSE_4 to layer 9, COLYM_7 to 5) are the area rank's: in file order
+  no arena or corridor needs more than 4, which puts every stack under upstream's own cap of 3
+  plus one.
+- **A side effect to know about.** A big floor or wall listed after a small detail is now the
+  one with the higher layer and is pulled towards the eye (up to 4/256 of the distance), so
+  D9's "price" -- the bottom edge of an unlayered object standing on a pulled surface -- now
+  applies to some large surfaces too (an estimate, not measured: about 0.4% to 1.6% of the
+  distance times the sine of the view angle).
+- **Visible:** yes. LEVEL6 OLYM_7: the pyramid's faces and the mirror room's floor show their
+  mirror panels where they were dark. D9's note on OLYM_7 ("the dark slivers at the pyramid's
+  corners drawn on the mirror panels") is reversed by this: the original paints the mirror over
+  them. LEVEL5 MUSE_4's dark ring stays over the glass (61 after 18 in the file).
+
 ## What is left
 
 Nothing in this list is an unexplained divergence. D1, D2, D4, D6 and D5's spin creation are
-accepted rounding. D8 and D9 are deliberate, owner-directed divergences from upstream. D3 and D7 were fixed by package 8. D5 is fixed here. Should the owner revisit
+accepted rounding. D8 and D9 are deliberate, owner-directed divergences from upstream; D10 corrects upstream
+towards the original's binary. D3 and D7 were fixed by package 8. D5 is fixed here. Should the owner revisit
 the trig table, D1 and D4 both close with the one line in `Player::facing()`. D2 needs its own
 one-line `fmaf`.

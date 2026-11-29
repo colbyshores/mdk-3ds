@@ -389,7 +389,7 @@ static void castShadows(RendererC3D* r) {
     const bool probeNoCasters = false;
     // A native map's target has no depth buffer to clear.
     C3D_FrameBufClear(&r->shadowTarget->frameBuf, r->shadowNative ? C3D_CLEAR_COLOR : C3D_CLEAR_ALL,
-                      0xFFFFFFFFu, mdk::pica::kDepthClearValue);
+                      0xFFFFFFFFu, mdk::pica::kShadowDepthClearValue);
     C3D_FrameDrawOn(r->shadowTarget);
     C3D_SetViewport(0, 0, size, size);
     C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, size, size);
@@ -435,11 +435,18 @@ static void castShadows(RendererC3D* r) {
     // (Stages 1-5 pass through, and the two caches that describe them say so.)
     r->hazeOn = false;
     r->lightStageOn = false;
-    C3D_DepthMap(mdk::pica::kDepthMapIsZBuffer, mdk::pica::kDepthMapScale,
-                 mdk::pica::kDepthMapOffset);
-    // The ramp keeps the nearer caster with the map's own depth buffer; native
-    // writes keep it themselves.
-    installDepthState(r, mdk::pica::DepthState{!r->shadowNative, !r->shadowNative});
+    // The map's own convention (pica_matrix.h kShadowDepthMap*: nearer the sun
+    // stores less), not the eyes' reversed one: the caster shader computes the
+    // ramp's depth as z + w itself and the receive compares against that.
+    C3D_DepthMap(mdk::pica::kDepthMapIsZBuffer, mdk::pica::kShadowDepthMapScale,
+                 mdk::pica::kShadowDepthMapOffset);
+    // The ramp keeps the nearer caster with the map's own depth buffer (LEQUAL
+    // on that map: DepthState::sunMap); native writes keep it themselves.
+    {
+        mdk::pica::DepthState caster{!r->shadowNative, !r->shadowNative};
+        caster.sunMap = true;
+        installDepthState(r, caster);
+    }
     installStencil(r, kStencilOff);   // the map's own target: no arena layering
     if (r->shadowNative) {
         C3D_FragOpMode(GPU_FRAGOPMODE_SHADOW);
