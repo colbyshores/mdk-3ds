@@ -255,6 +255,26 @@ Linux, and put the choice to the owner if the level data itself says black.
   Prove any 3DS change with consecutive frame readbacks while the camera moves (a single frame can
   look clean).
 
+## 5. LEVEL3: the fall before the level does not load (seen 2026-11-29)
+
+- [ ] Investigate.
+
+The owner's New 3DS log (CIA of `1bcbb80d`, `.git/mdk-review/mirror-room-2026-11-29/owner-run-2/
+mdk.log` line ~2671), right after LEVEL6's statistics and a save:
+
+```
+flow: the fall of level 3 did not load (the renderer refused the fall's ground or meshes)
+```
+
+LEVEL3 itself then loaded and ran (`mem[arena HMO_1]`), so the flow skipped the fall sequence
+rather than failing. Not looked at: whether it is new (the log of an earlier fall into LEVEL3 on
+this console would say), which resource the renderer refused (the fall's ground texture, its
+meshes, or memory left after LEVEL6's teardown: the main heap read 21.2 MB used at LEVEL3's start
+with the arena allocator still at 31.3 MB), and whether a fall loaded from the menu works.
+
+**Acceptance:** the refused resource named in the log; the fall plays after LEVEL6 on the owner's
+console, or the reason it cannot is recorded.
+
 ---
 
 ## Fixed
