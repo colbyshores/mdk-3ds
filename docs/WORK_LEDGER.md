@@ -5834,3 +5834,21 @@ What is worse, plainly:
 **Not verified:** the owner's New 3DS CIA, a real LEVEL6 playthrough with combat to OLYM_8 (the owner's route reached 30.5 MB; this frees ~2.5-3 MB of it, which may not be all the margin needed: the rest of the first-visit growth is arena-entry data upstream also keeps), and a PROFILE run for the rebuild cost.
 
 **Commit:** this one (fix/todo-level6; not merged, not pushed).
+
+## 2026-11-29 -- LEVEL6 mirrors: the baked cubes de-dithered as the sky is (docs/TODO.md item 2; branch fix/todo-level6)
+
+**Knowledge base:** Obsidian MCP (no note on the mirror bake or a mirror de-dither); Cognee recall unavailable for this (HTTP 409).
+
+**Cause:** the owner's "mirrors look like 8-bit indexed colour" is the panorama's error-diffusion dither. The sky slices are blurred before ETC1 (`SKY_SIGMA`, `gauss_wrap`); the mirror faces were not, and a 512 face samples the panorama at ~1.8 texels a cell (LEVEL5/6), nearest, so the dither showed crisp and ETC1 blocked it. Not a fallback: the cubes were the baked 512 ETC1 ones.
+
+**What:** `arena_tex_export.cpp` also writes each level's mirror panorama (wrapped part, RGB) and each face's cells; `arena_etc1_convert.py` blurs the PANORAMA (sigma 1.0: columns wrapped, rows clamped -- the art is not continuous across the row seam: mean |row 0 - last row| 51/11/183/25 in LEVEL3/5/6/8 against 5-7 between adjacent rows), cuts the faces by `mirrorCubeFace`'s rule, refuses a cube whose unblurred cut is not the exporter's face byte for byte, and encodes. `MIRROR_SETTINGS` v2 re-encodes every cube; `kMirrorBakedVersion` unchanged (the stamp covers the data and geometry; `mirror_cube.h` now says build post-processing is versioned by the settings).
+
+**Evidence:** host decode of LEVEL6 shift 0 (`.git/mdk-review/todo-level6-2026-11-29/mirror/m_cmp_f4.png`, `m_cmp_f0.png`: exported face | shipped ETC1 | new ETC1); shared cube edge +Z/+X mean |difference| 1.6 with the panorama blurred against 8.5 had each face been blurred alone. Old 3DS (old3ds-lan167, 268 MHz, L2 off, stereo on, HD from RomFS) `AUTOQUIT=60 LEVEL=6 HDROMFS=1 GOD=1 NOCLIP=1 AT=-2200,2440,-2900,0 ARENA=OLYM_7 CAPTURE=300,301`, same harness with old and new cubes: frame 300 differs in 10,501 pixels, all on mirror surfaces; their texel-to-texel roughness 35.6 -> 14.9 (`hw_mirror_cmp.png`: old | new | changed in red). Load cost unchanged (same file sizes, 786,496 bytes a cube).
+
+**Tests:** `vm_tests` `MirrorBakedCubes` now also requires each decoded face's roughness under 0.75 of the raw formula's (measured 0.29-0.56); with the old v1 cubes in place it fails 30 checks. Mean |error| against the raw formula 4.2-6.5 (limit 8: blur plus ETC1), upside-down still 2x away.
+
+**Checks:** `make -C tests/scripts build/vm_tests` PASS MirrorBakedCubes; converter incremental (re-run: 0 encoded, 11 kept); independent review: no defect; its comment/test points fixed (row clamp kept, with the measurement).
+
+**Not verified:** the owner's New 3DS; LEVEL3/5/8 mirror cubes only by the converter's cut check and host decode, not a console capture.
+
+**Commit:** this one (fix/todo-level6; not merged, not pushed).

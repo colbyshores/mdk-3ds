@@ -130,7 +130,11 @@ Per-arena or per-model containers that only grow during a level (released at the
 
 ## 2. LEVEL6 mirrors look like 8-bit indexed colour (owner: a regression)
 
-- [ ] Investigate and fix.
+- [x] Investigate and fix. **Done 2026-11-29 (branch `fix/todo-level6`, `docs/WORK_LEDGER.md`):**
+  cause 1 -- the faces were not de-dithered. The panorama is now blurred like the sky before the
+  faces are cut (`MIRROR_SETTINGS` v2). Old 3DS readbacks before/after in
+  `.git/mdk-review/todo-level6-2026-11-29/mirror/`; `MirrorBakedCubes` checks the de-dither.
+  Awaiting the owner's look on the New 3DS.
 
 ### Facts
 
