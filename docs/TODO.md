@@ -180,7 +180,24 @@ about 440 ms to read them), `tests/scripts/mirror_cube_tests.cpp` still passing.
 
 ## 3. LEVEL6: black triangles on the central pyramid
 
-- [ ] Investigate.
+- [x] Investigate. **Done 2026-11-29 (`docs/WORK_LEDGER.md`; evidence
+  `.git/mdk-review/todo-level6-2026-11-29/pyramid/`). Cause 2: the level data puts them there.**
+  Every pyramid mirror is PEN 1005 (row shift -40, which has a cube). Each face is a three-deep
+  stack: a big black base (colour 16 = pure black, layer 0), the mirror tiles (layer 1), then
+  smaller black stripes (layer 2) over the mirrors, because the layer rule puts a smaller
+  overlapping triangle above a bigger one. Black over mirror: +X face triangles 602, 604, 606, 608,
+  605, 607, 581, 584 (layer 2) over mirrors 609-613, 587, 590 (~5,800 sq units); +Y face 569, 573,
+  575, 572, 574, 548 (layer 2) and 571 (layer 1) over 576-580, 551 (~4,400); -X and -Y only thin edge
+  strips. Cap 3 (upstream's) and cap 15 give the same picture except three slivers (544, 582, 585:
+  layer 4 -> 3, ~85 sq units): **not D9.** Every mirror triangle is drawn: **not cause 3.** The
+  console frame at the TODO's viewpoint shows the same black as Linux.
+  - [ ] **Owner's choice:** (A) keep it -- it is upstream's picture and the data as read; (B) check
+    in Ghidra the order MDKD3D.EXE paints a BSP node's triangles: the black ones come FIRST in the
+    file in 287 of OLYM_7's 325 dark-over-mirror pairs, so if the original paints a node in file
+    order the mirrors land on top there and the port is wrong (a divergence from upstream, whose
+    test `AFloorHalfUnderAMirrorTileIsOverIt` pins the opposite for floor triangle 2); (C) mirror
+    over black on mirror planes only (a per-material patch, which the owner has ruled out in
+    general). Not changed until the owner picks.
 
 ### Facts
 

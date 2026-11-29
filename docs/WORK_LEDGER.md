@@ -5868,3 +5868,13 @@ What is worse, plainly:
 **Not done (recorded in TODO):** a census of script objects flush with arena faces before deciding whether they need a layer; carrying the layer into the end-of-level torn pieces. No 3DS change, so no console readback.
 
 **Commit:** this one (fix/todo-level6; not merged, not pushed).
+
+## 2026-11-29 -- LEVEL6 pyramid black triangles: named; the data puts them there (docs/TODO.md item 3; branch fix/todo-level6)
+
+**What:** investigation only, no code change. A throwaway census of OLYM_7 (`.git/mdk-review/todo-level6-2026-11-29/pyramid/olym7.csv`: every triangle's colour, flags, layer, plane; `pairs3.txt`/`pairs15.txt`: every same-plane overlap at cap 3 and 15) and Linux captures from eight viewpoints at cap 15 and at upstream's cap 3 (a scratch build from 7b687711; `sbs_all.png`, `faces_cap3_vs_cap15.png`).
+
+**Found:** the pyramid's faces are authored as black base (colour 16, palette (0,0,0), layer 0), mirror tiles (PEN 1005, layer 1) and smaller black stripes over the mirrors (layer 2, because a smaller overlapping triangle goes one layer above a bigger one). The black-over-mirror triangles and areas are listed in docs/TODO.md item 3. Cap 3 vs 15 differs in three slivers only (0-580 px a view); the mirror shift -40 has its cube; the Old 3DS frame at the TODO's viewpoint (`hw_olym7_todo_view.png`, from the item-2 baseline payload) shows the same black. So not D9 and not a missing mirror draw: cause 2.
+
+**Lead, not verified:** each face's triangles sit in one BSP node with the black ones first in the file (node 66: 519-542, mirrors 535-542 last; node 73: 597-613, mirrors 609-613 last; 287 of 325 OLYM_7 dark-over-mirror pairs). If MDKD3D.EXE paints a node in file order, the original shows mirror there. Not checked in Ghidra; upstream's floor test assumes the opposite. Put to the owner as a choice (TODO item 3).
+
+**Commit:** this one (docs only; fix/todo-level6; not merged, not pushed).
