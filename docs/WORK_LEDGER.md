@@ -5852,3 +5852,19 @@ What is worse, plainly:
 **Not verified:** the owner's New 3DS; LEVEL3/5/8 mirror cubes only by the converter's cut check and host decode, not a console capture.
 
 **Commit:** this one (fix/todo-level6; not merged, not pushed).
+
+## 2026-11-29 -- Coplanar draws: one rule written down; Linux sun shadow from the unpulled world (docs/TODO.md item 4; branch fix/todo-level6)
+
+**Knowledge base:** Obsidian MCP (`30-architecture/patterns/coplanar-layers-of-one-object-must-take-the-same-transform-path.md`; turok `s7-shadow-decal-seam.md`, `native-depth-state-seam.md`: polygon offset as the N64 decal knob -- not adopted, the ledger's earlier rejection of a depth-map bias stands); Cognee recall HTTP 409.
+
+**Audit** (independent explorer, both backends, every coplanar draw that does not use depth layers): glow halos (3DS world-space nudge, additive, no depth write; Linux screen bloom), bullet holes (stamped into the texture: no coplanar draw), scorches (none in the port), sniper sparks (camera-facing, 1 unit off), Kurt's feet rows (D8, 2 units), his surface marks (a layer, stencil), muzzle flash (0.05 behind Kurt), the ridden board (`boardPull`, 98% of the floor's depth), script objects on surfaces (no layer: a gap, unmeasured), end-of-level torn pieces (lose their layer for a few ticks), the sun shadow map (acne guards). The rule and its exceptions are now written once in `mdk_core/src/render/depth_pull.h`.
+
+**Fix:** the Linux enhanced look cast the sun shadow from the PULLED position of a layered caster (`11_shadow_post.inc`) and lit/shadowed/hazed a layered receiver at its pulled position (`10_enhanced.inc` push+16). The oracle uses `command.World` for both (`Renderer.Enhanced.cpp` `DrawDepth`, `EnhancedVertexUniforms{transform, command.World}`); the 3DS already did. Both now use the draw's own world; the camera's clip transform keeps the pull. D9's "Not looked at" note closed.
+
+**Evidence:** Linux `--enhanced --level=5 --arena=MUSE_4 --fixed-step --size=400x240`, frame 100, `--at=390,100,-1618,90` and `--at=390,100,-1600,180`, before/after: 6 and 63 pixels change, at layered edges (`.git/mdk-review/todo-level6-2026-11-29/zfight/muse4_shadow_before_after.png`). The original look and the 3DS are untouched (`gates_frames` unchanged).
+
+**Checks:** Linux build 0 warnings; `tools/check.sh` ALL GATES PASSED (smdh SKIP); independent review: upstream claim confirmed, the shader uses that matrix only for shading, no other caller; its comment corrections applied.
+
+**Not done (recorded in TODO):** a census of script objects flush with arena faces before deciding whether they need a layer; carrying the layer into the end-of-level torn pieces. No 3DS change, so no console readback.
+
+**Commit:** this one (fix/todo-level6; not merged, not pushed).

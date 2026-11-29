@@ -271,18 +271,13 @@ void drawShadowMap(RendererVk* r) {
                 continue;
             }
 
-            float world[16];
-            if (draw.material.depth_layer != 0) {
-                float pulled[16];
-                mdk::buildDepthPullMatrix(r->activeCamera.position, draw.primitive,
-                                          draw.material.depth_layer, pulled);
-                mulMatrix(draw.world, pulled, world);
-            } else {
-                memcpy(world, draw.world, sizeof(world));
-            }
+            // The sun's depth is the world's (the oracle's DrawDepth:
+            // command.World * viewProjection): the depth pull is the CAMERA's
+            // tie-break between coplanar layers, not a place, so a layered
+            // caster casts from its plane (docs/TODO.md item 4).
             PushConstants pc = {};
             float ws[16];
-            mulMatrix(world, r->sunMatrix, ws);
+            mulMatrix(draw.world, r->sunMatrix, ws);
             flipClipY(ws);
             memcpy(pc.mvp, ws, sizeof(ws));
             const bool textured = draw.material.texture >= 0 &&

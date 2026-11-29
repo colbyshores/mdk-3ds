@@ -114,7 +114,7 @@ void drawRecorded(RendererVk* r, const mdk::MeshDraw* draw, bool cover) {
     if (!cover && r->enhancedLook && r->enhancedReady &&
         (draw->material.shading == mdk::Shading::Lit ||
          draw->material.shading == mdk::Shading::Sprite)) {
-        drawEnhanced(r, draw, world, wv);
+        drawEnhanced(r, draw, wv);
         return;
     }
 

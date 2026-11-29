@@ -223,7 +223,14 @@ Linux, and put the choice to the owner if the level data itself says black.
   offset so shared edges stay shared (`e045639f`; the decal fix it builds on is `ad997c4f`), and every
   3DS arena draw path was audited as applying it. Tests: `tests/scripts/pica_matrix_tests.cpp`
   (`testTheDepthPullIsADepthOffset`), `tests/scripts/layer_tests.cpp`.
-- [ ] Explore the rest: coplanar draws that do **not** use depth layers (effect halos and scorches,
+- [x] Explore the rest. **Done 2026-11-29 (branch `fix/todo-level6`, `docs/WORK_LEDGER.md`):** every
+  non-layer coplanar draw audited on both backends; the rule is written once in
+  `mdk_core/src/render/depth_pull.h` with its standing exceptions (board pull, D8 feet rows, the 3DS
+  glow halo nudge, the sun map's acne guards). One fix: the Linux enhanced look cast and received
+  the sun shadow from the pulled position (upstream uses the world): both now unpulled. Open, not
+  measured: script objects flush with arena faces (needs a census first), end-of-level torn pieces
+  losing their layer for a few ticks. The original item, for reference:
+  explore the rest: coplanar draws that do **not** use depth layers (effect halos and scorches,
   shadows on floors, the snowboard pull `KurtSprite::boardPull`, Kurt's feet pull in
   `game/kurt_sprite.cpp`, script-placed objects lying on surfaces, the sky-shadow and glow passes).
   For each: route it through the same rule, or record why it differs. Write the rule down once.
