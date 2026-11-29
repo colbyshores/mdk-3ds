@@ -47,6 +47,16 @@ int32_t arrangeObjectLayout(ObjectLayout* layout, int32_t hidden) {
     if (layout == nullptr) {
         return 0;
     }
+    // The zero-mask order, computed once with the layout (ObjectLayout::zeroOrder):
+    // the same order the walk below produces for hidden == 0, copied instead of
+    // re-derived. Until buildObjectLayout has filled it (`planned`) the walk runs,
+    // which is how buildObjectLayout computes it in the first place.
+    if (hidden == 0 && layout->planned) {
+        for (size_t i = 0; i < layout->zeroOrder.size(); i++) {
+            layout->order[i] = layout->zeroOrder[i];
+        }
+        return (int32_t)layout->zeroOrder.size();
+    }
     int32_t count = 0;
     for (size_t b = 0; b < layout->batches.size(); b++) {
         int32_t first = kObjectUnseen;
@@ -354,6 +364,27 @@ bool buildObjectLayout(const formats::Model& model, const ObjectLook& look,
     // The arrange scratch, sized once (the C#'s Layout constructor).
     out->order.assign(out->batches.size(), 0);
     out->keys.assign(out->batches.size(), 0);
+
+    // THE ZERO-MASK PLAN (ObjectBatch::allCorners/runStart/runPart,
+    // ObjectLayout::zeroOrder): what addObject would derive per object per frame
+    // for an object hiding nothing, derived once here by the same functions.
+    for (size_t b = 0; b < out->batches.size(); b++) {
+        ObjectBatch& batch = out->batches[b];
+        batch.allCorners = objectBatchCorners(batch, 0);
+        batch.runStart.clear();
+        batch.runPart.clear();
+        for (size_t c = 0; c < batch.parts.size(); c++) {
+            if (c == 0 || batch.parts[c] != batch.parts[c - 1]) {
+                batch.runStart.push_back((int32_t)c);
+                batch.runPart.push_back(batch.parts[c]);
+            }
+        }
+        batch.runStart.push_back((int32_t)batch.parts.size());
+    }
+    out->planned = false;
+    const int32_t count = arrangeObjectLayout(out, 0);
+    out->zeroOrder.assign(out->order.begin(), out->order.begin() + count);
+    out->planned = true;
     return true;
 }
 
@@ -560,8 +591,10 @@ bool ObjectView::addObject(const scripts::MdkObject& obj, const ObjectLook& look
     size_t room = start;
     int32_t total = 0;
     for (int32_t i = 0; i < count; i++) {
-        const int32_t corners =
-            objectBatchCorners(layout->batches[(size_t)layout->order[i]], hidden);
+        const ObjectBatch& counted = layout->batches[(size_t)layout->order[i]];
+        const int32_t corners = hidden == 0 && layout->planned
+                                    ? counted.allCorners
+                                    : objectBatchCorners(counted, hidden);
         // The C#'s two refusals: a full stream (first + count > StreamVertices) and
         // an empty span (a batch whose every part is hidden). Both leave the cursor.
         if (corners == 0 || room + (size_t)corners > (size_t)kObjectStreamCapacity) {
@@ -578,7 +611,8 @@ bool ObjectView::addObject(const scripts::MdkObject& obj, const ObjectLook& look
 
     for (int32_t i = 0; i < count; i++) {
         const ObjectBatch& batch = layout->batches[(size_t)layout->order[i]];
-        const int32_t corners = objectBatchCorners(batch, hidden);
+        const int32_t corners = hidden == 0 && layout->planned ? batch.allCorners
+                                                               : objectBatchCorners(batch, hidden);
         if (corners == 0 || at + (size_t)corners > (size_t)kObjectStreamCapacity) {
             // The C#'s empty span and its full-stream refusal: the batch draws
             // nothing and the stream does not move, so a later smaller batch fits.
@@ -586,6 +620,39 @@ bool ObjectView::addObject(const scripts::MdkObject& obj, const ObjectLook& look
         }
 
         const int32_t first = (int32_t)at;
+        if (hidden == 0 && !batch.swapped && layout->planned) {
+            // THE ZERO-MASK PLAN: no corner is hidden, so every corner takes the
+            // next slot (corners == batch.allCorners == parts.size()), and a
+            // run's corners share one part: its pose is looked up once. The
+            // writes, their order, the index guard and the slots are those of
+            // the general loop below.
+            Vertex* out = &stream->vertices[(size_t)first];
+            for (size_t r = 0; r + 1 < batch.runStart.size(); r++) {
+                const std::vector<formats::Vec3f>& vertices = pose[(size_t)batch.runPart[r]];
+                const size_t count = vertices.size();
+                const int32_t end = batch.runStart[r + 1];
+                for (int32_t c = batch.runStart[r]; c < end; c++) {
+                    const int32_t index = batch.indices[(size_t)c];
+                    if (index >= 0 && (size_t)index < count) {
+                        const formats::Vec3f& position = vertices[(size_t)index];
+                        out[c] = Vertex{Vec3{position.x, position.y, position.z},
+                                        batch.uvs[(size_t)c], kVertexWhite};
+                    }
+                }
+            }
+            at += (size_t)corners;
+            ObjectStreamDraw draw;
+            draw.first = first;
+            draw.corners = corners;
+            draw.surface = shineSurface(batch.surface, shines);
+            draw.image = batch.image;
+            draw.palette = look.palette;
+            draw.frame = frame;
+            draw.world = transform;
+            draw.back = stream->back;
+            stream->draws.push_back(draw);
+            continue;
+        }
         size_t slot = 0;
         for (size_t c = 0; c < batch.parts.size(); c++) {
             const int32_t part = batch.parts[c];
