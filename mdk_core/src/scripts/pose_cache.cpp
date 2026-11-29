@@ -74,7 +74,7 @@ struct RestPose {
 // has a handful of models drawn by many of them. std::map, not std::vector:
 // pose_parts() hands out a reference into these, and a map's elements do not
 // move when later entries are inserted (nor when OTHER entries are erased: the
-// trim erases only entries not read this tick, and no reader keeps a reference
+// trim runs between reads, never during one, and no reader keeps a reference
 // past its call). The C# shares the model's own vertex arrays; the port copies
 // them once into the cache, which is the same read-only data. Single-threaded:
 // the C#'s lock guards its parallel test runner, and the port ticks one world
@@ -115,11 +115,12 @@ typedef std::pair<const mdk::formats::Model*, const mdk::formats::ModelAnimation
 std::map<BakedKey, BakedAnimation> g_baked;
 const ObjectPose g_noPose;
 
-// Where the last trim stopped, as a key (an iterator would dangle across an
-// erase by forget): the next trim walks on from the first entry after it.
-const mdk::formats::Model* g_restCursor = nullptr;
-BakedKey g_bakedCursor(nullptr, nullptr);
-bool g_trimRestNext = false;
+// An entry's own bookkeeping: the frame list and the built flags, sized once at
+// the animation's frame count. Counted in frameBytes from the entry's making to
+// its erase, so a bake shrunk to nothing still weighs something and goes.
+int64_t shellBytes(const BakedAnimation& baked) {
+    return (int64_t)(baked.frames.capacity() * sizeof(ObjectPose) + baked.built.capacity());
+}
 
 void setTrackBytes(BakedAnimation* baked) {
     const int64_t now = trackBytes(baked->tracks);
@@ -142,6 +143,8 @@ const ObjectPose& bakedFrame(const mdk::formats::Model* model,
         made.frames.resize((size_t)count);
         made.built.assign((size_t)count, 0);
         made.parts = (int32_t)model->partList.size();
+        made.frameBytes = shellBytes(made);
+        g_stats.frameBytes += made.frameBytes;
         g_stats.bakedPairs++;
         setTrackBytes(&made);
     }
@@ -161,8 +164,8 @@ const ObjectPose& bakedFrame(const mdk::formats::Model* model,
         frame = static_cast<int32_t>(baked.frames.size()) - 1;
     }
     if (baked.built[(size_t)frame] == 0) {
-        // A PARTLY TRIMMED BAKE (trimPoseCaches frees a large idle bake a few
-        // frames a call, its decode buffers first) is read again: its tracks
+        // A PARTLY EVICTED BAKE (trimPoseCaches shrinks a large least-recently-
+        // used bake a few frames a call, its decode buffers first) is read again: its tracks
         // start over from the animation's bytes, and the frames it still holds
         // stay -- they are the same frames a fresh decode makes. (A bake whose
         // model has no parts has no tracks either; beginning them again is free.)
@@ -203,8 +206,13 @@ void eraseRest(std::map<const mdk::formats::Model*, RestPose>::iterator it) {
 }
 
 // Ticks since `used`, the clock's wrap included (unsigned subtraction).
-bool idleFor(uint32_t used, uint32_t idleTicks) {
-    return used != g_tick && g_tick - used >= idleTicks;
+uint32_t ageOf(uint32_t used) {
+    return g_tick - used;
+}
+
+// The payload the caches hold: what the cap is measured against.
+int64_t heldBytes() {
+    return g_stats.restBytes + g_stats.frameBytes + g_stats.trackBytes;
 }
 
 } // namespace
@@ -237,9 +245,6 @@ void mdk::scripts::forgetPoseCaches() {
     g_restPoses.clear();
     g_baked.clear();
     g_stats = PoseCacheStats();
-    g_restCursor = nullptr;
-    g_bakedCursor = BakedKey(nullptr, nullptr);
-    g_trimRestNext = false;
 }
 
 void mdk::scripts::poseCacheTick() {
@@ -251,7 +256,7 @@ void mdk::scripts::poseCacheTick() {
 
 namespace {
 
-// Free part of an idle bake within `budget` blocks: its decode buffers first,
+// Free part of a bake being evicted within `budget` blocks: its decode buffers first,
 // then its built frames from the last down. At least one step is taken when
 // `mustProgress` (nothing freed yet this call), so a bake whose single frame
 // costs more than the whole budget still shrinks. Returns the blocks freed.
@@ -285,91 +290,106 @@ int32_t shrinkBaked(BakedAnimation* baked, int32_t budget, bool mustProgress) {
 
 } // namespace
 
-int32_t mdk::scripts::trimPoseCaches(uint32_t idleTicks, int32_t maxFrees) {
-    if (maxFrees <= 0 || idleTicks == 0) {
-        return 0;
+int32_t mdk::scripts::trimPoseCaches(int64_t capBytes, uint32_t inUseTicks, int32_t maxFrees) {
+    if (maxFrees <= 0 || inUseTicks == 0) {
+        return 0;   // 0 would make an entry read this very tick evictable
     }
+    // LEAST RECENTLY USED FIRST, only while the caches hold more than the cap.
     // The budget is in BLOCKS FREED (one per part list, per decode buffer, per
     // entry), because that is what a free costs on the ARM11, and an entry is
     // anything from one rest pose to a 101-frame, 23-part bake (~2,400 blocks).
-    // An idle bake larger than what is left of the budget is SHRUNK instead
-    // (shrinkBaked: decode buffers, then frames from the last down) and the
-    // walk stops on it, so the next call carries on with the same bake; it is
-    // erased once empty. When nothing was freed yet this call, one step is
-    // taken whatever its size: a rest pose, one frame, or a bake's decode
-    // buffers (3 a part) -- so a call frees at most max(maxFrees, 3 x parts + 1)
-    // blocks, never a whole bake.
-    // The walk resumes after the last key looked at, alternating between the
-    // maps, and looks at no more than 64 entries a call.
+    // An entry larger than what is left of the budget is SHRUNK instead
+    // (shrinkBaked: decode buffers, then frames from the last down) and the call
+    // stops; it is still the least recently used next frame, so the next call
+    // carries on with it, and erases it once empty. When nothing was freed yet
+    // this call, one step is taken whatever its size: a rest pose, one frame, or
+    // a bake's decode buffers (3 a part) -- so a call frees at most
+    // max(maxFrees, 3 x parts + 1) blocks, never a whole bake.
+    //
+    // The scan is a walk of both maps per entry evicted, so a call evicts at
+    // most kMaxEvictionsPerCall entries (a few thousand node visits with the
+    // ~70 entries a level's play holds uncapped), whatever the block budget: the
+    // cheap case -- many one-part rest poses -- would otherwise be a scan per
+    // two blocks. The loop only runs while the caches are over the cap.
+    static const int32_t kMaxEvictionsPerCall = 16;
     int32_t freed = 0;
     int32_t entries = 0;
-    int32_t looks = 64;
-    for (int32_t pass = 0; pass < 2 && freed < maxFrees && looks > 0; pass++) {
-        if (g_trimRestNext) {
-            std::map<const mdk::formats::Model*, RestPose>::iterator it =
-                g_restPoses.upper_bound(g_restCursor);
-            while (freed < maxFrees && looks > 0) {
-                if (it == g_restPoses.end()) {
-                    g_restCursor = nullptr;
-                    break;
-                }
-                looks--;
-                g_restCursor = it->first;
-                const int32_t cost = (int32_t)it->second.pose.size() + 1;
-                if (idleFor(it->second.used, idleTicks) && (freed == 0 || freed + cost <= maxFrees)) {
-                    g_stats.blocksFreed += cost;
-                    eraseRest(it++);
-                    freed += cost;
-                    entries++;
-                } else {
-                    ++it;
-                }
-            }
-        } else {
-            std::map<BakedKey, BakedAnimation>::iterator it = g_baked.upper_bound(g_bakedCursor);
-            while (freed < maxFrees && looks > 0) {
-                if (it == g_baked.end()) {
-                    g_bakedCursor = BakedKey(nullptr, nullptr);
-                    break;
-                }
-                looks--;
-                BakedAnimation& baked = it->second;
-                if (!idleFor(baked.used, idleTicks)) {
-                    g_bakedCursor = it->first;
-                    ++it;
-                    continue;
-                }
-                const int32_t eraseCost = 2;
-                const int32_t cost = baked.builtCount * (baked.parts + 1) +
-                                     (baked.tracks.empty() ? 0 : (int32_t)baked.tracks.size() * 3 + 1) +
-                                     eraseCost;
-                if (freed + cost <= maxFrees || (freed == 0 && baked.builtCount == 0 &&
-                                                 baked.tracks.empty())) {
-                    g_bakedCursor = it->first;
-                    g_stats.blocksFreed += cost;
-                    eraseBaked(it++);
-                    freed += cost;
-                    entries++;
-                    continue;
-                }
-                // Too big for what is left: shrink it, and point the cursor
-                // just BEFORE it so the next call resumes on this bake.
-                const int32_t shrunk = shrinkBaked(&baked, maxFrees - freed, freed == 0);
-                freed += shrunk;
-                g_stats.blocksFreed += shrunk;
-                if (it == g_baked.begin()) {
-                    g_bakedCursor = BakedKey(nullptr, nullptr);
-                } else {
-                    std::map<BakedKey, BakedAnimation>::iterator before = it;
-                    --before;
-                    g_bakedCursor = before->first;
-                }
-                looks = 0;   // the budget is spent on this bake
+    int32_t scans = 0;
+    while (freed < maxFrees && scans < kMaxEvictionsPerCall && heldBytes() > capBytes) {
+        scans++;
+        std::map<const mdk::formats::Model*, RestPose>::iterator oldestRest = g_restPoses.end();
+        std::map<BakedKey, BakedAnimation>::iterator oldestBaked = g_baked.end();
+        uint32_t oldest = 0;
+        bool found = false;
+        for (std::map<const mdk::formats::Model*, RestPose>::iterator it = g_restPoses.begin();
+             it != g_restPoses.end(); ++it) {
+            const uint32_t age = ageOf(it->second.used);
+            if (!found || age > oldest) {
+                found = true;
+                oldest = age;
+                oldestRest = it;
             }
         }
-        g_trimRestNext = !g_trimRestNext;
+        for (std::map<BakedKey, BakedAnimation>::iterator it = g_baked.begin(); it != g_baked.end();
+             ++it) {
+            const uint32_t age = ageOf(it->second.used);
+            if (!found || age > oldest) {
+                found = true;
+                oldest = age;
+                oldestBaked = it;
+                oldestRest = g_restPoses.end();
+            }
+        }
+        // Everything left is the working set (read within inUseTicks): the
+        // caches stay over the cap rather than evict what the next frame
+        // draws and rebuild it every frame. The census reports it.
+        if (!found || oldest < inUseTicks) {
+            g_stats.capBlocked++;
+            break;
+        }
+        if (oldestRest != g_restPoses.end()) {
+            const int32_t cost = (int32_t)oldestRest->second.pose.size() + 1;
+            if (freed != 0 && freed + cost > maxFrees) {
+                break;
+            }
+            g_stats.blocksFreed += cost;
+            eraseRest(oldestRest);
+            freed += cost;
+            entries++;
+            continue;
+        }
+        BakedAnimation& baked = oldestBaked->second;
+        const int32_t eraseCost = 2;
+        const int32_t cost = baked.builtCount * (baked.parts + 1) +
+                             (baked.tracks.empty() ? 0 : (int32_t)baked.tracks.size() * 3 + 1) +
+                             eraseCost;
+        if (freed + cost <= maxFrees ||
+            (freed == 0 && baked.builtCount == 0 && baked.tracks.empty())) {
+            g_stats.blocksFreed += cost;
+            eraseBaked(oldestBaked);
+            freed += cost;
+            entries++;
+            continue;
+        }
+        // Too big for what is left: shrink it, and stop (it stays the least
+        // recently used, so the next call resumes on it).
+        const int32_t shrunk = shrinkBaked(&baked, maxFrees - freed, freed == 0);
+        freed += shrunk;
+        g_stats.blocksFreed += shrunk;
+        break;
     }
     return entries;
+}
+
+int64_t mdk::scripts::poseCacheEntryBytes(const mdk::formats::Model* model,
+                                          const mdk::formats::ModelAnimation* animation) {
+    if (animation == nullptr) {
+        std::map<const mdk::formats::Model*, RestPose>::const_iterator found = g_restPoses.find(model);
+        return found == g_restPoses.end() ? -1 : poseBytes(found->second.pose);
+    }
+    std::map<BakedKey, BakedAnimation>::const_iterator found =
+        g_baked.find(BakedKey(model, animation));
+    return found == g_baked.end() ? -1 : found->second.frameBytes + found->second.trackBytes;
 }
 
 mdk::scripts::PoseCacheStats mdk::scripts::poseCacheStats() {
@@ -381,6 +401,7 @@ mdk::scripts::PoseCacheStats mdk::scripts::poseCacheStatsCounted() {
     counted.trimmed = g_stats.trimmed;
     counted.framesMade = g_stats.framesMade;
     counted.blocksFreed = g_stats.blocksFreed;
+    counted.capBlocked = g_stats.capBlocked;
     for (std::map<const mdk::formats::Model*, RestPose>::const_iterator it = g_restPoses.begin();
          it != g_restPoses.end(); ++it) {
         counted.restPoses++;
@@ -389,6 +410,7 @@ mdk::scripts::PoseCacheStats mdk::scripts::poseCacheStatsCounted() {
     for (std::map<BakedKey, BakedAnimation>::const_iterator it = g_baked.begin(); it != g_baked.end();
          ++it) {
         counted.bakedPairs++;
+        counted.frameBytes += shellBytes(it->second);
         for (size_t f = 0; f < it->second.frames.size(); f++) {
             if (it->second.built[f] != 0) {
                 counted.builtFrames++;

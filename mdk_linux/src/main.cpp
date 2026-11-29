@@ -2328,8 +2328,10 @@ int main(int argc, char** argv) {
             frameBlend.turn(player.mouseLook(input));
             follow.mouseLook(player, input);
             pending += elapsed;
-            if (pending > kStep * 10.0f) {
-                pending = kStep * 10.0f; // never spiral after a stall
+            if (pending > kStep * (float)mdk::play_memory::kMaxStepsPerFrame) {
+                // never spiral after a stall (play_memory.h: the pose cache's
+                // in-use span is sized from this ceiling)
+                pending = kStep * (float)mdk::play_memory::kMaxStepsPerFrame;
             }
             while (pending >= kStep) {
                 // C# Viewer.RunTests (Viewer.cs:664-680), ahead of Kurt's step: the
@@ -2385,9 +2387,8 @@ int main(int argc, char** argv) {
                     runtime->update(kStep);
                 }
                 // The pose caches' clock runs with the simulation, not the frame:
-                // a paused game or a strike frame (no steps) ages nothing, so no
-                // pose is trimmed while the scripts that read it are stopped
-                // (game/play_memory.h).
+                // a paused game or a strike frame (no steps) ages nothing, so the
+                // least-recently-used order is play time (game/play_memory.h).
                 mdk::scripts::poseCacheTick();
                 if (runtime) {
                     // The bullet holes the step stamped (special_130, package #16): the C#'s
@@ -2577,14 +2578,15 @@ int main(int argc, char** argv) {
                     tourArena = runtime->currentArena();
                     const mdk::scripts::PoseCacheStats poses = mdk::scripts::poseCacheStats();
                     std::printf("[tour] frame %u: arena %s heap=%lld poses=%d+%d/%lldK "
-                                "(frames %d %lldK, tracks %lldK, trimmed %d, made %d) layouts=%d "
+                                "(frames %d %lldK, tracks %lldK, evicted %d, made %d, blocked %d) layouts=%d "
                                 "decoded=%d objects=%d models=%d anims=%d pixels=%lldK\n",
                                 frame, tourArena.c_str(), memorySample(renderer).heap,
                                 poses.restPoses, poses.bakedPairs,
                                 (long long)((poses.restBytes + poses.frameBytes + poses.trackBytes) >> 10),
                                 poses.builtFrames, (long long)(poses.frameBytes >> 10),
                                 (long long)(poses.trackBytes >> 10), poses.trimmed,
-                                poses.framesMade, objectView.layoutCount(), runtime->decodedInstructions(),
+                                poses.framesMade, poses.capBlocked, objectView.layoutCount(),
+                                runtime->decodedInstructions(),
                                 runtime->listedObjects(), runtime->cachedModels(),
                                 runtime->cachedAnimations(), (long long)(level.arenaPixelBytes() >> 10));
                 }
@@ -2616,8 +2618,9 @@ int main(int argc, char** argv) {
                         }
                     } else if (stop == (uint32_t)tourArenas.size() * 2u) {
                         const mdk::scripts::PoseCacheStats poses = mdk::scripts::poseCacheStats();
-                        std::printf("[tour] frame %u: done heap=%lld made=%d trimmed=%d\n", frame,
-                                    memorySample(renderer).heap, poses.framesMade, poses.trimmed);
+                        std::printf("[tour] frame %u: done heap=%lld made=%d evicted=%d blocked=%d\n",
+                                    frame, memorySample(renderer).heap, poses.framesMade,
+                                    poses.trimmed, poses.capBlocked);
                     }
                 }
             }
@@ -2704,10 +2707,11 @@ int main(int argc, char** argv) {
             frameDrawn = scriptsDrew ? &runtime->drawnArenas() : &startDrawn;
             const int32_t builtViews = arenaViews.sync(streamCurrent, streamSecond, *frameDrawn);
             // What play gives back as it goes (game/play_memory.h), the 3DS's
-            // calls: the pose caches' idle entries (idle in simulation steps),
-            // a small budget a frame, and the object layouts of every palette the
-            // sync released.
-            mdk::scripts::trimPoseCaches(mdk::play_memory::kPoseIdleSteps,
+            // calls: the pose caches held to their size cap, least recently used
+            // first, a small budget a frame, and the object layouts of every
+            // palette the sync released.
+            mdk::scripts::trimPoseCaches(mdk::play_memory::kPoseCacheCapBytes,
+                                         mdk::play_memory::kPoseInUseSteps,
                                          mdk::play_memory::kPoseTrimFreesPerFrame);
             while (layoutReleasesSeen < surfaces.paletteReleases()) {
                 if (const mdk::formats::Palette* gone =

@@ -1398,7 +1398,9 @@ int main(int argc, char** argv) {
     // ---------------------------------------------------------------------
     double last = mdk::nowSeconds();
     const float step = mdk::flow::GameFlow::stepFor(false, false, 0.0f);
-    const float maxPending = step * 10.0f;  // the C#'s ten-step ceiling
+    // the C#'s ten-step ceiling (play_memory.h: the pose cache's in-use span
+    // is sized from it)
+    const float maxPending = step * (float)mdk::play_memory::kMaxStepsPerFrame;
     float pending = 0.0f;
     // The HUD's blink runs on the C#'s 30 Hz clock and not on the frame's, so it
     // needs its own accumulator beside `pending` (Viewer.cs:535-538, and the same
@@ -1892,9 +1894,8 @@ int main(int argc, char** argv) {
                     runtime->update(step);
                 }
                 // The pose caches' clock runs with the simulation, not the frame:
-                // a paused game or a strike frame (no steps) ages nothing, so no
-                // pose is trimmed while the scripts that read it are stopped
-                // (game/play_memory.h).
+                // a paused game or a strike frame (no steps) ages nothing, so the
+                // least-recently-used order is play time (game/play_memory.h).
                 mdk::scripts::poseCacheTick();
                 if (runtime) {
                     // The bullet holes the step stamped (special_130, package #16): the C#'s
@@ -1957,13 +1958,14 @@ int main(int argc, char** argv) {
                         const mdk::scripts::PoseCacheStats poses = mdk::scripts::poseCacheStats();
                         mdk::log3dsPrintf(
                             "census[%s]: poses %d rest + %d baked = %lldK (frames %d %lldK, "
-                            "tracks %lldK, trimmed %d, made %d); layouts %d; decoded %d; objects %d; "
-                            "models %d; anims %d; arena pixels %lldK",
+                            "tracks %lldK, evicted %d, made %d, blocked at cap %d); layouts %d; "
+                            "decoded %d; objects %d; models %d; anims %d; arena pixels %lldK",
                             probed.c_str(), (int)poses.restPoses, (int)poses.bakedPairs,
                             (long long)((poses.restBytes + poses.frameBytes + poses.trackBytes) >> 10),
                             (int)poses.builtFrames, (long long)(poses.frameBytes >> 10),
                             (long long)(poses.trackBytes >> 10), (int)poses.trimmed,
-                            (int)poses.framesMade, (int)objectView.layoutCount(),
+                            (int)poses.framesMade, (int)poses.capBlocked,
+                            (int)objectView.layoutCount(),
                             (int)runtime->decodedInstructions(),
                             (int)runtime->listedObjects(), (int)runtime->cachedModels(),
                             (int)runtime->cachedAnimations(),
@@ -2293,11 +2295,12 @@ int main(int argc, char** argv) {
             while (svcGetSystemTick() < viewBuildUntil && arenaViews.stepBuild(true)) {
             }
             // What play gives back as it goes (game/play_memory.h; docs/TODO.md
-            // item 1, the CIA's LEVEL6 out-of-memory): the pose caches' idle
-            // entries (idle in simulation steps: the clock ticks in the step
-            // loop), a small budget a frame, and the object layouts of every
+            // item 1, the CIA's LEVEL6 out-of-memory): the pose caches held to
+            // their size cap, least recently used first (the clock ticks in the
+            // step loop), a small budget a frame, and the object layouts of every
             // palette the sync released. The Linux frontend makes the same calls.
-            mdk::scripts::trimPoseCaches(mdk::play_memory::kPoseIdleSteps,
+            mdk::scripts::trimPoseCaches(mdk::play_memory::kPoseCacheCapBytes,
+                                         mdk::play_memory::kPoseInUseSteps,
                                          mdk::play_memory::kPoseTrimFreesPerFrame);
             while (layoutReleasesSeen < surfaces.paletteReleases()) {
                 if (const mdk::formats::Palette* gone =

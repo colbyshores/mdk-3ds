@@ -5878,3 +5878,21 @@ What is worse, plainly:
 **Lead, not verified:** each face's triangles sit in one BSP node with the black ones first in the file (node 66: 519-542, mirrors 535-542 last; node 73: 597-613, mirrors 609-613 last; 287 of 325 OLYM_7 dark-over-mirror pairs). If MDKD3D.EXE paints a node in file order, the original shows mirror there. Not checked in Ghidra; upstream's floor test assumes the opposite. Put to the owner as a choice (TODO item 3).
 
 **Commit:** this one (docs only; fix/todo-level6; not merged, not pushed).
+
+## 2026-11-29 -- LEVEL6 heap: the pose caches held to a size cap, least recently used first (replaces the idle timer; docs/TODO.md item 1; branch fix/todo-level6)
+
+**Why:** the owner, on the idle timer of 91a045e1: ten seconds is not long to keep the cache warm, and the preferred rule is a fixed budget with least-recently-used eviction. So nothing is given back until the caches are actually over budget.
+
+**What:** `scripts/pose_cache.{h,cpp}` `trimPoseCaches(capBytes, inUseTicks, maxFrees)`: while the caches hold more than `kPoseCacheCapBytes` (1 MiB, `game/play_memory.h`), evict the entry read longest ago (rest poses and bakes in one order), at most 16 evictions and ~256 heap blocks a frame, shrinking an entry larger than the budget across frames. An entry read within `kPoseInUseSteps` (11 = `kMaxStepsPerFrame` + 1, both frontends' step clamp now read from the same constant) is never evicted, even over the cap: the trim stops and counts it (`capBlocked`), so a scene whose live poses exceed the cap holds over it rather than thrash. A bake's frame table now counts toward its bytes, so a bake shrunk to nothing is erased. The idle cursor walk is gone. Census lines: `evicted`, `made`, `blocked at cap`.
+
+**Evidence -- Old 3DS** (old3ds-lan167, CFGU model 0, 268 MHz, L2 off, stereo on, HD from RomFS), the same LEVEL6 tour payload as the A/B above (`AUTOQUIT=420 LEVEL=6 HDROMFS=1 GOD=1 NOCLIP=1 TOUR=<13 arenas> TOUR_FRAMES=400`), FRESH, 18,686 frames / 25,102 steps. Main heap at each arena entry, no fix / idle timer / cap: first lap end (OLYM_7) 23.12 / 21.39 / 22.01 MB; second-lap peak 24.60 / 22.18 / 22.30 MB (the cap 2.30 MB under no fix, 0.12 MB over the timer). Pose caches at arena entries 0.31-1.23 MB (over the cap only on the frame a busy arena is entered, before the trim), 90 entries evicted, 1,990 poses made, 0 frames blocked at the cap. Frame rate per 300-frame window, mean / first lap / second lap: no fix 47.4 / 53.9 / 41.0, timer 46.5 / 54.0 / 38.5, cap 46.8 / 53.9 / 39.4.
+
+**Evidence -- Linux** (same tour, 10,800 frames): poses 0.72-1.23 MB at arena entries (uncapped: 2.53 MB), 94 evicted, 2,079 made (timer 2,032; uncapped 1,032), 0 blocked.
+
+**Tests:** `tests/formats` `PoseCacheCapEvictsLeastRecentlyUsedAndRebuilds` (LEVEL3-8, every arena animation x the models it moves, rest poses interleaved, each read at its own tick): under the cap nothing goes; over it exactly the oldest prefix goes, no more than needed (the last evicted was still over), ending at or under the cap; ages 0-10 never evicted and age 11 may go; every call within max(budget, one bake's decode buffers) and making progress; running totals equal the recount after every call; a shrunk bake and an evicted one rebuild bit for bit. Non-vacuity: evicting newest first fails 413 checks, ignoring the in-use guard 24, evicting at age 10 19, evicting past the cap 23, ignoring rest poses' age 599,361; ignoring the cap 24 (an earlier form of the test).
+
+**Checks:** Linux and 3DS builds 0 warnings; `make -C tests/formats` 0 failures; `make -C tests/scripts test` rc 0; `tools/check.sh` ALL GATES PASSED (smdh SKIP); independent review: no blockers; its should-fix points (a vacuous "no more than needed" check, rest poses untested, the age-10 boundary, an unbounded scan count, stale TODO wording) and nits (old comments, the step clamp's literal 10, `inUseTicks == 0`, census label) fixed above.
+
+**Not verified:** the owner's route with combat on the CIA; a PROFILE run for the eviction scan and rebuild cost per frame.
+
+**Commit:** this one (fix/todo-level6; not merged, not pushed).

@@ -31,6 +31,7 @@
 #include "formats/texture.h"
 #include "formats/texture_archive.h"
 #include "game/level_data.h"
+#include "game/play_memory.h"
 #include "scripts/object.h"
 #include "scripts/pose_cache.h"
 
@@ -629,18 +630,18 @@ MDK_TEST(PoseCacheBuildsEachFrameAsTheWholeBake) {
            "as the whole bake\n", (int)pairs, (long long)frames);
 }
 
-// THE POSE CACHES ARE TRIMMED IN PLAY (scripts/pose_cache.h, game/play_memory.h;
-// docs/TODO.md item 1, the CIA's LEVEL6 out-of-memory): an entry not read for the
-// idle span is freed, a budget a call, and a later read rebuilds the same pose.
-// Every LEVEL3-8 arena animation against the models it moves (hundreds of pairs:
-// past the trim's 64-entry walk, so the cursor's resumption is what reaches the
-// later ones). Checked: (1) nothing read within the span goes; (2) the idle ones
-// all go, in a number of calls bounded by the cursor walking on (a trim that
-// restarted at the first entry each call would not finish), and no call frees more
-// than its budget plus one frame; (3) the running totals equal a fresh count of
-// what the caches hold after every call (poseCacheStatsCounted), down to zero;
-// (4) a bake shrunk part-way by a small budget, then read again, and a pair
-// trimmed whole, are each the whole bake again, frame for frame, bit for bit.
+// THE POSE CACHES ARE CAPPED IN PLAY, LEAST RECENTLY USED FIRST
+// (scripts/pose_cache.h, game/play_memory.h; docs/TODO.md item 1, the CIA's
+// LEVEL6 out-of-memory). Every LEVEL3-8 arena animation against the models it
+// moves (tens to hundreds of pairs), each read at its own tick, rest poses
+// interleaved, so the least-recently-used order is known. Checked: (1) under the cap nothing goes,
+// however old; (2) over it, what goes is exactly the oldest, in order, and the
+// caches end at or under the cap; (3) an entry read within the in-use span is
+// never evicted, even over the cap -- the trim stops and counts it (capBlocked);
+// (4) no call frees more than max(budget, one bake's decode buffers) by the
+// trim's own block count, and every call over the cap makes progress, and the running totals equal a fresh count of the
+// caches after every call; (5) a bake shrunk part-way and a pair evicted whole
+// are each the whole bake again when read, frame for frame, bit for bit.
 static void checkPoseStatsMatchCount() {
     const mdk::scripts::PoseCacheStats run = mdk::scripts::poseCacheStats();
     const mdk::scripts::PoseCacheStats counted = mdk::scripts::poseCacheStatsCounted();
@@ -650,9 +651,14 @@ static void checkPoseStatsMatchCount() {
     MDK_CHECK(run.trackBytes == counted.trackBytes);
 }
 
-MDK_TEST(PoseCacheTrimFreesIdleEntriesAndRebuildsThem) {
+static int64_t poseHeld() {
+    const mdk::scripts::PoseCacheStats s = mdk::scripts::poseCacheStats();
+    return s.restBytes + s.frameBytes + s.trackBytes;
+}
+
+MDK_TEST(PoseCacheCapEvictsLeastRecentlyUsedAndRebuilds) {
     const MdkData& game = locateData();
-    MDK_CHECK(game.found());   // the trim is only proved against real bakes
+    MDK_CHECK(game.found());   // the cap is only proved against real bakes
     if (!game.found()) {
         return;
     }
@@ -661,9 +667,8 @@ MDK_TEST(PoseCacheTrimFreesIdleEntriesAndRebuildsThem) {
         const ModelAnimation* animation;
     };
     int32_t levels = 0;
-    int64_t erasedAll = 0;
+    int64_t evictedAll = 0;
     int32_t callsAll = 0;
-    int32_t maxKept = 0;
     for (int32_t number = 3; number <= 8; number++) {
         mdk::LevelData level;
         MDK_CHECK(mdk::LevelData::load(&level, &game, number));
@@ -686,136 +691,193 @@ MDK_TEST(PoseCacheTrimFreesIdleEntriesAndRebuildsThem) {
                 }
             }
         }
-        if (pairs.size() < 2) {
+        if (pairs.size() < 8) {
             mdk::scripts::forgetPoseCaches();
             continue;
         }
         levels++;
-        MDK_CHECK(mdk::scripts::poseCacheStats().bakedPairs == 0);
+        MDK_CHECK(poseHeld() == 0);
 
-        // Every pair with two frames built and its decode buffers alive, and
-        // every model posed at rest once.
-        std::vector<mdk::scripts::MdkObject> rests;
+        // Every pair read at its own tick, pair p at tick p (two frames built,
+        // decode buffers alive), and on every third tick the model posed at rest
+        // too when not posed yet -- rest poses and bakes in one age order.
+        // ENTRIES are that order: oldest first, each (model, animation or null).
+        struct Entry {
+            const Model* model;
+            const ModelAnimation* animation;
+        };
+        std::vector<Entry> order;
         for (size_t p = 0; p < pairs.size(); p++) {
+            mdk::scripts::poseCacheTick();
+            (void)mdk::scripts::bakedPose(pairs[p].model, pairs[p].animation, 0);
+            (void)mdk::scripts::bakedPose(pairs[p].model, pairs[p].animation, 1);
+            order.push_back(Entry{pairs[p].model, pairs[p].animation});
+            if (p % 3 == 0 && mdk::scripts::poseCacheEntryBytes(pairs[p].model, nullptr) < 0) {
+                mdk::scripts::poseCacheTick();
+                mdk::scripts::MdkObject rest;
+                rest.model = pairs[p].model;
+                (void)rest.pose_parts();
+                order.push_back(Entry{pairs[p].model, nullptr});
+            }
+        }
+        // Many ticks later, so nothing is in use but what the test reads again.
+        const uint32_t kInUse = mdk::play_memory::kPoseInUseSteps;
+        for (uint32_t t = 0; t < 2 * kInUse; t++) {
+            mdk::scripts::poseCacheTick();
+        }
+        checkPoseStatsMatchCount();
+        const int64_t full = poseHeld();
+        const int32_t pairCount = mdk::scripts::poseCacheStats().bakedPairs;
+        MDK_CHECK(full > 0 && pairCount == (int32_t)pairs.size());
+
+        std::vector<int64_t> bytes(order.size(), 0);
+        for (size_t e = 0; e < order.size(); e++) {
+            bytes[e] = mdk::scripts::poseCacheEntryBytes(order[e].model, order[e].animation);
+            MDK_CHECK(bytes[e] > 0);
+        }
+        const int32_t entryCount = mdk::scripts::poseCacheStats().bakedPairs +
+                                   mdk::scripts::poseCacheStats().restPoses;
+        MDK_CHECK(entryCount == (int32_t)order.size());
+        MDK_CHECK(mdk::scripts::poseCacheStats().restPoses > 0);
+
+        // (1) Under the cap nothing goes, however old.
+        MDK_CHECK(mdk::scripts::trimPoseCaches(full, kInUse, 1 << 20) == 0);
+        MDK_CHECK(mdk::scripts::trimPoseCaches(full + 1, kInUse, 1 << 20) == 0);
+        MDK_CHECK(poseHeld() == full);
+
+        // (2) Over it -- a cap of half -- the oldest go, in order: what is left
+        // is exactly the newest suffix of `order`, no more went than needed
+        // (the last one evicted was still over the cap), and the caches end
+        // under the cap. A large budget: whole entries, so the order is exact.
+        const int64_t cap = full / 2;
+        int32_t calls = 0;
+        for (int32_t guard = 0; guard < 10000 && poseHeld() > cap; guard++) {
+            (void)mdk::scripts::trimPoseCaches(cap, kInUse, 1 << 20);
+            calls++;
+            checkPoseStatsMatchCount();
+        }
+        MDK_CHECK(poseHeld() <= cap);
+        size_t firstKept = order.size();
+        for (size_t e = 0; e < order.size(); e++) {
+            if (mdk::scripts::poseCacheEntryBytes(order[e].model, order[e].animation) >= 0) {
+                firstKept = e;
+                break;
+            }
+        }
+        MDK_CHECK(firstKept > 0 && firstKept < order.size());   // some went, some stayed
+        for (size_t e = firstKept; e < order.size(); e++) {
+            MDK_CHECK(mdk::scripts::poseCacheEntryBytes(order[e].model, order[e].animation) ==
+                      bytes[e]);   // kept whole
+        }
+        if (firstKept > 0 && firstKept <= order.size()) {
+            MDK_CHECK(poseHeld() + bytes[firstKept - 1] > cap);   // the last to go was needed
+        }
+        const int32_t evicted = entryCount - mdk::scripts::poseCacheStats().bakedPairs -
+                                mdk::scripts::poseCacheStats().restPoses;
+        MDK_CHECK(evicted == (int32_t)firstKept);
+
+        // (3) The working set is never evicted: read every pair still held at
+        // this tick, then a cap of zero -- nothing goes, the trim says so.
+        mdk::scripts::poseCacheTick();
+        for (size_t e = firstKept; e < order.size(); e++) {
+            if (order[e].animation != nullptr) {
+                (void)mdk::scripts::bakedPose(order[e].model, order[e].animation, 1);
+            } else {
+                mdk::scripts::MdkObject rest;
+                rest.model = order[e].model;
+                (void)rest.pose_parts();
+            }
+        }
+        // Ages 0 .. kInUse-1 (the last is a frame's draw plus kMaxStepsPerFrame
+        // steps): never evicted; age kInUse: it may go.
+        const int32_t blockedBefore = mdk::scripts::poseCacheStats().capBlocked;
+        const int64_t workingSet = poseHeld();
+        for (uint32_t age = 0; age < kInUse; age++) {
+            MDK_CHECK(mdk::scripts::trimPoseCaches(0, kInUse, 1 << 20) == 0);
+            MDK_CHECK(poseHeld() == workingSet);
+            mdk::scripts::poseCacheTick();
+        }
+        MDK_CHECK(mdk::scripts::poseCacheStats().capBlocked >= blockedBefore + (int32_t)kInUse);
+        MDK_CHECK(mdk::scripts::trimPoseCaches(0, kInUse, 1 << 20) > 0);
+
+        // (4) Refill (pairs re-read in order) and trim to zero at a small
+        // budget: every call within its bound, totals equal the count.
+        for (size_t p = 0; p < pairs.size(); p++) {
+            mdk::scripts::poseCacheTick();
             (void)mdk::scripts::bakedPose(pairs[p].model, pairs[p].animation, 0);
             (void)mdk::scripts::bakedPose(pairs[p].model, pairs[p].animation, 1);
             mdk::scripts::MdkObject rest;
             rest.model = pairs[p].model;
             (void)rest.pose_parts();
         }
-        const mdk::scripts::PoseCacheStats full = mdk::scripts::poseCacheStats();
-        checkPoseStatsMatchCount();
-        MDK_CHECK(full.bakedPairs > 0 && full.restPoses > 0 && full.trackBytes > 0);
-        const int32_t entries = full.bakedPairs + full.restPoses;
-
-        // (1) Inside the span nothing goes. KEPT: every other pair, read every
-        // tick -- interleaved with the idle ones in the map's order, and more
-        // than the trim's 64-entry walk in the larger levels, so a trim that
-        // restarted at the first entry each call would stop seeing idle ones.
-        const uint32_t kIdle = 4;
-        std::vector<Pair> keptPairs;
-        for (size_t p = 0; p < pairs.size(); p += 2) {
-            keptPairs.push_back(pairs[p]);
-        }
-        for (uint32_t t = 0; t + 1 < kIdle; t++) {
+        for (uint32_t t = 0; t < 2 * kInUse; t++) {
             mdk::scripts::poseCacheTick();
-            for (size_t k = 0; k < keptPairs.size(); k++) {
-                (void)mdk::scripts::bakedPose(keptPairs[k].model, keptPairs[k].animation, 1);
-            }
-            MDK_CHECK(mdk::scripts::trimPoseCaches(kIdle, 1 << 20) == 0);
         }
-        checkPoseStatsMatchCount();
-        MDK_CHECK(mdk::scripts::poseCacheStats().bakedPairs == full.bakedPairs);
-
-        // (2)+(3) Past it, a small budget: everything idle goes, the cursor
-        // walking on; no call frees more than the budget plus one frame's lists.
         const int32_t kBudget = 64;
-        int32_t calls = 0;
-        int32_t erased = 0;
         int32_t maxParts = 0;
         for (size_t p = 0; p < pairs.size(); p++) {
             maxParts = std::max(maxParts, (int32_t)pairs[p].model->partList.size());
         }
-        const int32_t keptCount = (int32_t)keptPairs.size();
-        for (int32_t guard = 0; guard < 20000; guard++) {
-            mdk::scripts::poseCacheTick();
-            for (size_t k = 0; k < keptPairs.size(); k++) {
-                (void)mdk::scripts::bakedPose(keptPairs[k].model, keptPairs[k].animation, 1);
-            }
+        for (int32_t guard = 0; guard < 100000 && poseHeld() > 0; guard++) {
             const mdk::scripts::PoseCacheStats before = mdk::scripts::poseCacheStats();
-            erased += mdk::scripts::trimPoseCaches(kIdle, kBudget);
+            (void)mdk::scripts::trimPoseCaches(0, kInUse, kBudget);
             const mdk::scripts::PoseCacheStats after = mdk::scripts::poseCacheStats();
             calls++;
-            // Blocks freed this call, by the trim's own measure: never more
-            // than the budget, or one step (a bake's decode buffers at most)
-            // when nothing else was freed.
             MDK_CHECK(after.blocksFreed - before.blocksFreed <=
                       (int64_t)std::max(kBudget, 3 * maxParts + 1));
+            MDK_CHECK(after.blocksFreed > before.blocksFreed);   // always progress
             checkPoseStatsMatchCount();
-            if (after.bakedPairs == keptCount && after.restPoses == 0) {
-                break;
-            }
         }
-        const mdk::scripts::PoseCacheStats trimmed = mdk::scripts::poseCacheStats();
-        MDK_CHECK(trimmed.bakedPairs == keptCount);   // read every tick
-        MDK_CHECK(trimmed.restPoses == 0);
-        MDK_CHECK(trimmed.builtFrames == 2 * keptCount);
-        MDK_CHECK(erased == entries - keptCount);
-        MDK_CHECK(calls < entries + full.builtFrames + 64);
+        MDK_CHECK(poseHeld() == 0);
+        MDK_CHECK(mdk::scripts::poseCacheStats().bakedPairs == 0);
+        MDK_CHECK(mdk::scripts::poseCacheStats().restPoses == 0);
 
-        // (4) A shrunk-then-reread bake, and a pair erased whole, rebuild exactly.
-        const Pair back = pairs[1];   // an odd one: not kept, erased above
+        // (5) A bake shrunk part-way (a budget of one frame's lists), then read
+        // whole, is the whole bake again; so is a pair evicted whole.
+        const Pair back = pairs[1];
         const std::vector<std::vector<std::vector<Vec3f>>> whole = back.animation->bake(*back.model);
         const int32_t last = back.animation->frameCount - 1;
+        mdk::scripts::poseCacheTick();
         for (int32_t f = 0; f <= last; f++) {
             (void)mdk::scripts::bakedPose(back.model, back.animation, f);
         }
-        for (uint32_t t = 0; t <= kIdle; t++) {
+        for (uint32_t t = 0; t < 2 * kInUse; t++) {
             mdk::scripts::poseCacheTick();
-            for (size_t k = 0; k < keptPairs.size(); k++) {
-                (void)mdk::scripts::bakedPose(keptPairs[k].model, keptPairs[k].animation, 1);
-            }
         }
-        // A budget of one frame's lists: the idle bake shrinks, not erased --
-        // trimmed until it has lost a frame (the walk reaches it within a lap).
+        // The whole bake is built, so its decode buffers are gone already:
+        // the first call frees frames (one a call at this budget).
         const int32_t builtBefore = mdk::scripts::poseCacheStats().builtFrames;
-        for (int32_t guard = 0; guard < 4096 &&
-                                mdk::scripts::poseCacheStats().builtFrames >= builtBefore;
-             guard++) {
-            (void)mdk::scripts::trimPoseCaches(kIdle, (int32_t)back.model->partList.size() + 1);
+        for (int32_t k = 0; k < 2; k++) {
+            (void)mdk::scripts::trimPoseCaches(0, kInUse, (int32_t)back.model->partList.size() + 1);
         }
         checkPoseStatsMatchCount();
         MDK_CHECK(mdk::scripts::poseCacheStats().builtFrames < builtBefore);
         if (last >= 4) {
-            MDK_CHECK(mdk::scripts::poseCacheStats().bakedPairs == keptCount + 1);   // shrunk
+            MDK_CHECK(mdk::scripts::poseCacheEntryBytes(back.model, back.animation) > 0);   // shrunk
         }
         for (int32_t f = last; f >= 0; f--) {
             MDK_CHECK(samePose(mdk::scripts::bakedPose(back.model, back.animation, f), whole[(size_t)f]));
         }
-        checkPoseStatsMatchCount();
-
-        // (3) Everything idle, trimmed at a large budget: all counts zero.
-        for (uint32_t t = 0; t <= kIdle; t++) {
+        for (uint32_t t = 0; t < 2 * kInUse; t++) {
             mdk::scripts::poseCacheTick();
         }
-        for (int32_t guard = 0; guard < 1000 && mdk::scripts::poseCacheStats().bakedPairs > 0; guard++) {
-            (void)mdk::scripts::trimPoseCaches(kIdle, 1 << 20);
+        for (int32_t guard = 0; guard < 1000 && poseHeld() > 0; guard++) {
+            (void)mdk::scripts::trimPoseCaches(0, kInUse, 1 << 20);
+        }
+        MDK_CHECK(mdk::scripts::poseCacheEntryBytes(back.model, back.animation) == -1);
+        for (int32_t f = 0; f <= last; f++) {
+            MDK_CHECK(samePose(mdk::scripts::bakedPose(back.model, back.animation, f), whole[(size_t)f]));
         }
         checkPoseStatsMatchCount();
-        const mdk::scripts::PoseCacheStats none = mdk::scripts::poseCacheStats();
-        MDK_CHECK(none.bakedPairs == 0 && none.restPoses == 0 && none.builtFrames == 0);
-        MDK_CHECK(none.frameBytes == 0 && none.trackBytes == 0 && none.restBytes == 0);
         mdk::scripts::forgetPoseCaches();
-        MDK_CHECK(mdk::scripts::poseCacheStats().trimmed == 0);
-        erasedAll += erased;
+        MDK_CHECK(mdk::scripts::poseCacheStats().trimmed == 0 && poseHeld() == 0);
+        evictedAll += evicted;
         callsAll += calls;
-        maxKept = std::max(maxKept, keptCount);
     }
     MDK_CHECK(levels >= 5);
-    MDK_CHECK(maxKept > 64);   // past one call's walk: the cursor's resumption is exercised
-    printf("  pose trim: %d levels, %lld entries freed in %d calls at a 64-block budget "
-           "(up to %d kept pairs), a shrunk bake rebuilt bit for bit\n", (int)levels,
-           (long long)erasedAll, (int)callsAll, (int)maxKept);
+    printf("  pose cap: %d levels, %lld oldest-first evictions to a half cap, %d calls, the "
+           "working set kept over the cap, a shrunk bake rebuilt bit for bit\n", (int)levels,
+           (long long)evictedAll, (int)callsAll);
 }
 
 // A short range read is a failure, not a truncated success (AGENTS.md P5).
