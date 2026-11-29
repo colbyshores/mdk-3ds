@@ -42,14 +42,13 @@ Evidence folders under `.git/mdk-review/` are local to this machine, not in git.
 
 ## 1. Crash: the CIA runs out of main memory in LEVEL6 (highest priority)
 
-- [ ] Fix. **Partly done 2026-11-29 (branch `fix/todo-level6`, `docs/WORK_LEDGER.md`):** attributed
-  on Linux with massif. The pose caches are now held to a 1 MiB size cap, least recently used
-  first (the owner's choice over an idle timer), never evicting what the last frame read; the object
-  layouts go with their arena's palette (`game/play_memory.h`). Measured under the earlier idle
-  timer (Old 3DS tour, peak main heap 24.60 -> 22.18 MB); the cap's own console figures are in the
-  ledger. Still open: a CIA playthrough with combat to OLYM_8 on the owner's route (it reached
-  30.5 MB; the caps free ~1.5-2.5 MB of it), and a PROFILE run for the eviction and rebuild cost.
-  The 3DS logs `census[ARENA]` at each arena change to attribute any further growth.
+- [x] Fix. **Done 2026-11-29 (`fix/todo-level6`, merged d52b3b7e; `docs/WORK_LEDGER.md`).**
+  Attributed on Linux with massif; the pose caches are held to a 1 MiB cap, least recently used
+  first, and the object layouts go with their arena's palette (`game/play_memory.h`). **Verified
+  on the owner's New 3DS (CIA of 1bcbb80d, 2026-11-29):** LEVEL6 played to its end (OLYM_10,
+  special_event, saved, level 3 loaded), 62,045 frames, no crash; main heap at most 25.3 MB
+  (COLYM_7, where the old build ran out at 31.36 MB) of 33.4 MB. Not done: a PROFILE run for the
+  eviction and rebuild cost.
 
 ### Facts
 
