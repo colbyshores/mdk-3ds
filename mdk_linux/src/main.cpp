@@ -61,6 +61,7 @@
 #include "game/object_draw.h"
 #include "game/object_view.h"
 #include "game/player.h"
+#include "game/play_memory.h"
 #include "game/sniper_view.h"
 #include "game/input.h"
 #include "game/arena_space.h"
@@ -77,6 +78,7 @@
 #include "platform/window_sdl.h"
 #include "render/material_resolver.h"
 #include "render/surface_cache.h"
+#include "scripts/pose_cache.h"
 #include "scripts/script_runtime.h"
 #include "game/save_games.h"
 #include "game/save_prompt.h"
@@ -503,6 +505,12 @@ int main(int argc, char** argv) {
     // Viewer.EnterStartArena), so an arena only a teleport reaches (LEVEL3's HMO_7)
     // is entered and solid. --at alone only moves his feet.
     std::string startArenaOverride;
+    // --tour=A,B,C[@frames]: every `frames` frames (default 400) Kurt is teleported
+    // to the next arena's vertex centroid, twice round the list, and the heap is
+    // printed at each stop (the 3DS harness's TOUR=, throwaway/play-heap-hw): the
+    // per-arena first-visit memory, measured without a route. A test aid.
+    std::vector<std::string> tourArenas;
+    int tourFrames = 400;
     // --give=SW_BONES[,...], --ride=XE|XD2|XSNOWB, --aim=yaw,pitch: the set pieces'
     // test aids (game/harness_aids.h; the 3DS harness's GIVE=, RIDE=, AIM=), the
     // first level only.
@@ -819,6 +827,31 @@ int main(int argc, char** argv) {
             stereo.convergence = parsed;
         } else if ((value = optionValue(argv[i], "--arena")) != nullptr) {
             startArenaOverride = value;
+        } else if ((value = optionValue(argv[i], "--tour")) != nullptr) {
+            std::string list = value;
+            const size_t at = list.find('@');
+            if (at != std::string::npos) {
+                if (!positiveCount("--tour", list.c_str() + at + 1, &tourFrames)) {
+                    return 1;
+                }
+                list.resize(at);
+            }
+            size_t start = 0;
+            while (start <= list.size()) {
+                const size_t comma = list.find(',', start);
+                const size_t end = comma == std::string::npos ? list.size() : comma;
+                if (end > start) {
+                    tourArenas.push_back(list.substr(start, end - start));
+                }
+                if (comma == std::string::npos) {
+                    break;
+                }
+                start = comma + 1;
+            }
+            if (tourArenas.empty()) {
+                std::fprintf(stderr, "[main] invalid --tour: %s\n", value);
+                return 1;
+            }
         } else if ((value = optionValue(argv[i], "--give")) != nullptr) {
             std::string why;
             if (!mdk::parseHarnessGive(value, &harnessAids.gives, &why)) {
@@ -1686,6 +1719,8 @@ int main(int argc, char** argv) {
     mdk::MaterialResolver objectResolver(&level.dti(),
                                          enhancedLook ? mdk::Shading::Lit : mdk::Shading::Original);
     mdk::ObjectView objectView(objectResolver);
+    // The palette releases objectView's layouts have followed (play_memory.h).
+    int32_t layoutReleasesSeen = surfaces.paletteReleases();
     if (modsReady) {
         objectView.setSwaps(&modModels);
     }
@@ -2349,6 +2384,11 @@ int main(int argc, char** argv) {
                 if (runtime) {
                     runtime->update(kStep);
                 }
+                // The pose caches' clock runs with the simulation, not the frame:
+                // a paused game or a strike frame (no steps) ages nothing, so no
+                // pose is trimmed while the scripts that read it are stopped
+                // (game/play_memory.h).
+                mdk::scripts::poseCacheTick();
                 if (runtime) {
                     // The bullet holes the step stamped (special_130, package #16): the C#'s
                     // TextureStamped -> MaterialResolver.Refresh (Viewer.cs:263), each changed
@@ -2529,6 +2569,58 @@ int main(int argc, char** argv) {
                 mdk::buildSniperCamera(&sceneCamera, player, kAspect);
             }
             mdk_render_set_camera(renderer, &sceneCamera);
+            // --tour: the next arena every tourFrames frames, twice round; the heap
+            // at every arena change (what the 3DS logs as mem[arena NAME]).
+            if (!tourArenas.empty() && runtime) {
+                static std::string tourArena;
+                if (runtime->currentArena() != tourArena) {
+                    tourArena = runtime->currentArena();
+                    const mdk::scripts::PoseCacheStats poses = mdk::scripts::poseCacheStats();
+                    std::printf("[tour] frame %u: arena %s heap=%lld poses=%d+%d/%lldK "
+                                "(frames %d %lldK, tracks %lldK, trimmed %d, made %d) layouts=%d "
+                                "decoded=%d objects=%d models=%d anims=%d pixels=%lldK\n",
+                                frame, tourArena.c_str(), memorySample(renderer).heap,
+                                poses.restPoses, poses.bakedPairs,
+                                (long long)((poses.restBytes + poses.frameBytes + poses.trackBytes) >> 10),
+                                poses.builtFrames, (long long)(poses.frameBytes >> 10),
+                                (long long)(poses.trackBytes >> 10), poses.trimmed,
+                                poses.framesMade, objectView.layoutCount(), runtime->decodedInstructions(),
+                                runtime->listedObjects(), runtime->cachedModels(),
+                                runtime->cachedAnimations(), (long long)(level.arenaPixelBytes() >> 10));
+                }
+                const uint32_t every = (uint32_t)tourFrames;
+                if (frame > 0 && frame % every == 0u) {
+                    const uint32_t stop = frame / every - 1u;
+                    if (stop < (uint32_t)tourArenas.size() * 2u) {
+                        const std::string& name = tourArenas[stop % tourArenas.size()];
+                        const mdk::formats::Arena* into = level.arenaNamed(name);
+                        if (into != nullptr && !into->vertices().empty()) {
+                            double sx = 0.0;
+                            double sy = 0.0;
+                            float zlo = 1e30f;
+                            for (size_t v = 0; v < into->vertices().size(); v++) {
+                                sx += into->vertices()[v].x;
+                                sy += into->vertices()[v].y;
+                                zlo = into->vertices()[v].z < zlo ? into->vertices()[v].z : zlo;
+                            }
+                            const double n = (double)into->vertices().size();
+                            player.feet = mdk::Vec3{(float)(sx / n), (float)(sy / n), zlo + 5.0f};
+                            runtime->teleportKurt(name, player.feet, player.yaw);
+                            space.add(into);
+                            space.setSolid({name});
+                            std::printf("[tour] frame %u: stop %u: %s heap=%lld\n", frame, stop,
+                                        name.c_str(), memorySample(renderer).heap);
+                        } else {
+                            std::printf("[tour] frame %u: stop %u: no arena %s\n", frame, stop,
+                                        name.c_str());
+                        }
+                    } else if (stop == (uint32_t)tourArenas.size() * 2u) {
+                        const mdk::scripts::PoseCacheStats poses = mdk::scripts::poseCacheStats();
+                        std::printf("[tour] frame %u: done heap=%lld made=%d trimmed=%d\n", frame,
+                                    memorySample(renderer).heap, poses.framesMade, poses.trimmed);
+                    }
+                }
+            }
             // The walk's route evidence: Kurt's arena (the scripts' current one,
             // which the 3DS's arena-entry table keys on) on every change, and his
             // feet every 30 frames.
@@ -2611,6 +2703,19 @@ int main(int argc, char** argv) {
             }
             frameDrawn = scriptsDrew ? &runtime->drawnArenas() : &startDrawn;
             const int32_t builtViews = arenaViews.sync(streamCurrent, streamSecond, *frameDrawn);
+            // What play gives back as it goes (game/play_memory.h), the 3DS's
+            // calls: the pose caches' idle entries (idle in simulation steps),
+            // a small budget a frame, and the object layouts of every palette the
+            // sync released.
+            mdk::scripts::trimPoseCaches(mdk::play_memory::kPoseIdleSteps,
+                                         mdk::play_memory::kPoseTrimFreesPerFrame);
+            while (layoutReleasesSeen < surfaces.paletteReleases()) {
+                if (const mdk::formats::Palette* gone =
+                        surfaces.releasedPalette(layoutReleasesSeen)) {
+                    objectView.forgetPalette(gone);
+                }
+                layoutReleasesSeen++;
+            }
             if (builtViews > 0) {
                 std::printf("[main] views: %d built (last %s), %d kept\n",
                             (int)builtViews, arenaViews.lastBuilt().c_str(),

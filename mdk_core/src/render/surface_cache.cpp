@@ -155,6 +155,7 @@ int32_t SurfaceCache::releasePalette(const formats::Palette* palette) {
         }
         palettes_.erase(found);
     }
+    releaseLog_[paletteReleases_ & (kReleaseLog - 1)] = palette;
     paletteReleases_++;
     return released;
 }

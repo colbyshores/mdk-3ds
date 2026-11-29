@@ -177,6 +177,21 @@ public:
     // tells from a change that some of them are gone.
     int32_t paletteReleases() const { return paletteReleases_; }
 
+    // The palette released by release number `n` (0-based, below
+    // paletteReleases()), for a caller that keeps derived data per palette (the
+    // frontends' ObjectView layouts) and follows the releases from its own
+    // count. Only the last kReleaseLog are remembered: null for an older one,
+    // which a follower treats as "unknown, drop nothing" -- it then holds a
+    // layout longer, never a stale one (a layout is keyed by the palette's
+    // address, and a palette lives as long as its level).
+    static const int32_t kReleaseLog = 32;
+    const formats::Palette* releasedPalette(int32_t n) const {
+        if (n < 0 || n >= paletteReleases_ || paletteReleases_ - n > kReleaseLog) {
+            return nullptr;
+        }
+        return releaseLog_[n & (kReleaseLog - 1)];
+    }
+
     // Whether anything has been made through `palette` (its palette id exists:
     // every draw asks for the palette's id beside its texture's).
     bool hasPalette(const formats::Palette* palette) const {
@@ -223,6 +238,7 @@ private:
     std::map<std::pair<const formats::Texture*, const formats::Palette*>, bool> replacementLooked_;
     int32_t replacementFound_ = 0;
     int32_t paletteReleases_ = 0;
+    const formats::Palette* releaseLog_[kReleaseLog] = {};
     SourceStats sourceStats_;
 
     // A map, not a vector: these are borrowed pointers into LevelData, and a

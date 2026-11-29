@@ -42,7 +42,12 @@ Evidence folders under `.git/mdk-review/` are local to this machine, not in git.
 
 ## 1. Crash: the CIA runs out of main memory in LEVEL6 (highest priority)
 
-- [ ] Fix.
+- [ ] Fix. **Partly done 2026-11-29 (branch `fix/todo-level6`, `docs/WORK_LEDGER.md`):** attributed
+  on Linux with massif; the pose caches and object layouts are now trimmed in play
+  (`game/play_memory.h`). Old 3DS tour: peak main heap 24.60 -> 22.18 MB, second lap 2.7-3.1 MB
+  lower. Still open: a CIA playthrough with combat to OLYM_8 on the owner's route (it reached
+  30.5 MB; ~2.5-3 MB of that is now freed), and a PROFILE run for the trim's rebuild cost. The
+  3DS logs `census[ARENA]` at each arena change to attribute any further growth.
 
 ### Facts
 

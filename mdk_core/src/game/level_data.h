@@ -81,6 +81,11 @@ public:
     // The arena with that name, or null.
     const formats::Arena* arenaNamed(const std::string& name) const;
 
+    // The arenas' and corridors' texture pixels resident right now (the memory
+    // census: dropped at load, read back by loadPixelsFromMto on demand). Walks
+    // every texture: for a census line, not for a frame.
+    int64_t arenaPixelBytes() const;
+
     // The arena with that name, writable. The C# LevelData.Arenas is a mutable
     // list, and the group machinery (the C# TriangleGroups) converts flagged
     // triangles and stores per-group state ON the arenas, so the play setup and
