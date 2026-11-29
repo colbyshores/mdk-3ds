@@ -1006,6 +1006,15 @@ public:
     // The C# Objects.Count: the objects minus the removed ones.
     int32_t objectCount() const { return (int32_t)objects_.size() - (int32_t)removed_.size(); }
 
+    // The memory census (the frontends log it at every arena change): the list's
+    // entries (live and not yet reclaimed), the script instructions decoded so
+    // far (decoded on first run and kept: formats/script_decoder.h), the global
+    // models copied, and the animations parsed.
+    int32_t listedObjects() const { return (int32_t)objects_.size(); }
+    int32_t decodedInstructions() const { return (int32_t)decoder_.decoded().size(); }
+    int32_t cachedModels() const { return (int32_t)modelCache_.size(); }
+    int32_t cachedAnimations() const { return (int32_t)animations_.size(); }
+
     // REMOVED OBJECTS ARE FREED ONCE NOTHING POINTS AT THEM (scripts/object_list.h;
     // upstream holds them by shared_ptr). runTick does it first, between steps:
     // every removed object that no object (live or removed), no arena controller,

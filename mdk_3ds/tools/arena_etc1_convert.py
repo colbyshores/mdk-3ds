@@ -351,13 +351,36 @@ def convert_skies(frames_dir, out):
 
 
 # THE MIRROR CUBES (mdk_core/src/render/mirror_cube.h, THE BAKED CUBES): the six
-# faces the exporter made for each (level, row shift), each ETC1 by tex3ds (no
-# mips, no container compression, fed row y = 0 first: tex3ds' top is t = 1, the
-# face's first memory row, as the runtime cube writes it), then ONE file a cube,
+# faces of each (level, row shift), each ETC1 by tex3ds (no mips, no container
+# compression, fed row y = 0 first: tex3ds' top is t = 1, the face's first
+# memory row, as the runtime cube writes it), then ONE file a cube,
 # mirror/level<L>_<shift>.bin: the header mirror_cube.h describes (its stamp the
 # exporter's) and the six faces' ETC1 blocks exactly as tex3ds laid them out.
 # Listed in mirror/manifest.txt; incremental on the faces' digest.
-MIRROR_SETTINGS = "mirror;etc1;q=high;nomips;z=none;v1"
+#
+# DE-DITHERED, AS THE SKY IS (docs/TODO.md item 2, the owner 2026-11-28: "the
+# mirrors look like 8-bit indexed colour rather than the ETC1 versions"). The
+# mirror panorama is the same kind of art as the sky -- an 8-bit palette image
+# with error-diffused gradients -- and a 512x512 face samples it at ~1.8 texels
+# a panorama cell (LEVEL5/6; ~0.9 in LEVEL3/8), nearest, so the dither showed
+# crisp and ETC1 then smeared it into 4x4 blocks, beside a sky that is
+# de-dithered. The PANORAMA is blurred
+# (gauss_wrap, SKY_SIGMA: wrapped across the 360-degree columns, clamped at the
+# top and bottom rows), never each face, so two faces' shared edge and the
+# seam read the same blurred cells and still meet. The cut WRAPS rows (the
+# cells span more rows than the panorama has), but the rows are clamped on
+# purpose: the art is not continuous there (measured: mean |row 0 - last row|
+# 51, 11, 183, 25 in LEVEL3/5/6/8 against 5-7 between adjacent rows), so the
+# original shows a hard edge at that ring and a wrapped blur would smear it. The faces are then cut from
+# it by the exporter's own cells (mirrorCubeCells, written per face) and
+# mirrorCubeFace's rule (the row shift added and wrapped, the column clamped);
+# that cut applied to the UNBLURRED panorama must give the exporter's face byte
+# for byte, or the cube is not encoded (the sky's cut check, the same reason).
+# The stamp is unchanged: it hashes the data the pictures come from, and the
+# blur is a build-time step the runtime never repeats (a stale cube from before
+# this change is replaced by the manifest's settings string, not by the stamp).
+MIRROR_SIGMA = SKY_SIGMA
+MIRROR_SETTINGS = "mirror;etc1;q=high;dedither=gauss%.2f;nomips;z=none;v2" % MIRROR_SIGMA
 MIRROR_SIZE = 512                 # kMirrorBakedSize
 MIRROR_FACE_BYTES = MIRROR_SIZE * MIRROR_SIZE // 2
 MIRROR_VERSION = 1                # kMirrorBakedVersion
@@ -388,9 +411,22 @@ def t3x_etc1_payload(path, size):
     return payload
 
 
+def mirror_cut(pano_rgb, cells, shift):
+    """A face from the panorama (height x wrap x 3) by its cells (N x 2: column,
+    row, before the shift): mirrorCubeFace's rule -- the shift wrapped once into
+    [0, H), each row + shift wrapped by one subtraction, the column clamped."""
+    h, w = pano_rgb.shape[:2]
+    rows = cells[:, 1].astype(np.int64)
+    rows[(rows < 0) | (rows >= h)] = 0
+    s = shift + h if shift < 0 else shift
+    rows = rows + s
+    rows[rows >= h] -= h
+    cols = np.minimum(cells[:, 0].astype(np.int64), w - 1)
+    return pano_rgb[rows, cols]
+
+
 def encode_mirror_face(job):
-    src, size = job
-    rgb = np.fromfile(src, np.uint8)
+    src, size, rgb = job
     if rgb.size != size * size * 3:
         return None, "%s: %d bytes, not a %dx%d RGB face" % (src, rgb.size, size, size)
     with tempfile.TemporaryDirectory() as tmp:
@@ -435,19 +471,47 @@ def convert_mirrors(frames_dir, out, jobs):
     lines = {}
     todo = []
     kept = failed = 0
-    for level, shift, size, stamp in rows:
-        size = int(size)
+    panos = {}
+    for row in rows:
+        if len(row) != 6:
+            print("arena_etc1_convert: mirror index row %r is not the exporter's "
+                  "(level, shift, size, stamp, wrap, height) -- not encoded" % (row,),
+                  file=sys.stderr)
+            failed += 1
+            continue
+        level, shift, size, stamp, wrap, height = row
+        size, wrap, height = int(size), int(wrap), int(height)
         name = "level%s_%s" % (level, shift)
         if size != MIRROR_SIZE:
             print("arena_etc1_convert: mirror %s: face size %d is not %d -- not encoded"
                   % (name, size, MIRROR_SIZE), file=sys.stderr)
             failed += 1
             continue
+        if level not in panos:
+            raw = np.fromfile(os.path.join(frames_dir, "mirror", "level%s_pano.rgb" % level),
+                              np.uint8).reshape(height, wrap, 3)
+            cells = [np.fromfile(os.path.join(frames_dir, "mirror", "level%s_cells_%d.bin"
+                                              % (level, f)), "<u2").reshape(-1, 2)
+                     for f in range(6)]
+            panos[level] = (raw, gauss_wrap(raw, MIRROR_SIGMA), cells)
+        raw, smooth, cells = panos[level]
         faces = [os.path.join(frames_dir, "mirror", "%s_%d.rgb" % (name, f)) for f in range(6)]
+        smoothed = []
+        cut_ok = True
+        for f in range(6):
+            exported = np.fromfile(faces[f], np.uint8).reshape(-1, 3)
+            if not np.array_equal(mirror_cut(raw, cells[f], int(shift)), exported):
+                cut_ok = False
+                break
+            smoothed.append(mirror_cut(smooth, cells[f], int(shift)).reshape(size, size, 3))
+        if not cut_ok:
+            print("arena_etc1_convert: mirror %s: the cut is not the exporter's face -- not "
+                  "encoded" % name, file=sys.stderr)
+            failed += 1
+            continue
         digest = hashlib.sha256()
-        for face in faces:
-            with open(face, "rb") as fh:
-                digest.update(fh.read())
+        for face in smoothed:
+            digest.update(face.tobytes())
         digest = digest.hexdigest()[:16]
         dst = os.path.join(mirror_out, name + ".bin")
         prev = old.get(name)
@@ -456,10 +520,12 @@ def convert_mirrors(frames_dir, out, jobs):
             lines[name] = prev
             kept += 1
             continue
-        todo.append((name, int(shift), int(stamp, 16), faces, digest, stamp, dst))
+        todo.append((name, int(shift), int(stamp, 16), smoothed, digest, stamp, dst))
     encoded = 0
     if todo:
-        face_jobs = [(face, MIRROR_SIZE) for item in todo for face in item[3]]
+        face_jobs = [(name_face, MIRROR_SIZE, face)
+                     for item in todo for name_face, face in
+                     zip(["%s face %d" % (item[0], f) for f in range(6)], item[3])]
         with ProcessPoolExecutor(max_workers=max(1, min(jobs, 4))) as pool:
             results = list(pool.map(encode_mirror_face, face_jobs))
         for i, (name, shift, stamp, faces, digest, stamp_hex, dst) in enumerate(todo):

@@ -5811,3 +5811,88 @@ What is worse, plainly:
   line locates any further main-heap growth in a CIA run (~2.5 MB of the crash unexplained).
 - **Not covered:** the worker's fallback core (when core 1 is refused) is still not core 1; if the
   worker cannot be made at all, lines past the first 32 KiB are dropped until close.
+
+## 2026-11-29 -- LEVEL6 main heap: play gives back the poses and layouts it no longer uses (docs/TODO.md item 1; branch fix/todo-level6)
+
+**Knowledge base:** Obsidian MCP (`10-projects/mdk-sdl/findings/2026-11-27-overnight-findings.md`, `hardware-loop-old3ds.md`, `30-architecture/patterns/a-boolean-residency-pin-outlives-its-owner-refcount-it.md`, `3ds-heap-fragmentation-from-level-scoped-data-in-run-long-owners`) and Cognee recall (nothing on the pose caches). No prior attribution of the growth existed.
+
+**Attribution (Linux, valgrind massif, `--tour` of LEVEL6's 13 arenas, 400 frames each, first lap then the start again):** +7.4 MB of which 2.5 MB pose caches (`scripts/pose_cache.cpp`: baked frames and the decode buffers of bakes never finished, every model x animation ever posed), 0.35 MB object layouts (`game/object_view.h`, one per model per arena look), 3.7 MB index pixels read back from the MTO (a Linux-only path: no orig pack; the 3DS census shows `arena pixels 0K` throughout), the rest arena views/effects scratch released already or small. The script decoder, objects, models and animations are script state and stay (upstream keeps them for the level; save/restore depends on them).
+
+**What:**
+- `scripts/pose_cache.{h,cpp}`: every entry stamped with a clock that ticks once per SIMULATION STEP (both frontends' step loops; a pause or strike scene ages nothing); `trimPoseCaches(idle, budget)` frees entries unread for 600 steps (10 s of play), resuming from a cursor key, about 256 heap blocks a frame (an idle bake larger than that is shrunk -- decode buffers, then frames from the last down -- across frames); a trimmed or shrunk entry is rebuilt from the animation's bytes on the next read, frame for frame. Running totals (`poseCacheStats`) and a recount witness (`poseCacheStatsCounted`).
+- `game/object_view.{h,cpp}` `forgetPalette`, `render/surface_cache.{h,cpp}` a 32-entry log of released palettes: the frontends drop the layouts of every palette `ArenaViews` releases.
+- `game/play_memory.h`: the policy constants and why. A `census[ARENA]` line on the 3DS at each arena change (poses, layouts, decoded instructions, objects, models, animations, arena pixels); Linux `--tour=A,B,...@frames` (the 3DS harness's TOUR) prints the same.
+
+**Evidence -- Old 3DS** (old3ds-lan167, CFGU model 0, 268 MHz, L2 off, stereo on, HD from RomFS), `AUTOQUIT=420 LEVEL=6 HDROMFS=1 GOD=1 NOCLIP=1 TOUR=<LEVEL6's 13 arenas> TOUR_FRAMES=400`, the same harness tree with and without this change (throwaway worktrees `todo-level6-hw` / `todo-level6-hw-base`, both FRESH): main heap used at each arena entry, base -> fix: first lap end (OLYM_7) 23.12 -> 21.39 MB; second lap 23.60-24.60 -> 20.93-22.18 MB; peak 24.60 -> 22.18 MB (-2.42 MB; -2.7 to -3.1 MB at most stops of the second lap). The census on the console: poses 0.08-0.90 MB at any stop (trimmed 128 entries), layouts 3-28. Frame pacing per 300-frame window is the same within noise for the first lap; the second lap's windows run a few fps lower with the fix (31-43 vs 34-43): the trim's rebuilds -- on Linux the same tour makes 2,032 frames with the trim against 1,032 without, i.e. ~1,000 frames re-baked over 26 arena visits at 400 frames each, a lap far faster than a player's. Not measured per frame on the console (no PROFILE run).
+
+**Evidence -- Linux** (same tour, 10,800 frames): heap at the second OLYM_7 57.92 -> 55.46 MB; poses 2.53 MB (40 rest + 27 baked, 992 frames) -> 0.70 MB.
+
+**Tests:** `tests/formats` `PoseCacheTrimFreesIdleEntriesAndRebuildsThem` (LEVEL3-8, every arena animation x the models it moves; every other pair read each tick, up to 120 kept -- past one call's 64-entry walk: nothing read is freed, every idle entry goes, no call frees more than max(budget, one bake's decode buffers) by the trim's own block count, the running totals equal the recount after every call, a bake shrunk but not erased and a bake trimmed whole rebuild bit for bit); non-vacuity: a trim restarting at `begin()` each call fails 4 checks, a missing track-bytes update fails the recount, a trim that erases idle bakes whole ignoring the budget fails 271. `tests/scripts` `ObjectWarmKeys` now also checks `forgetPalette` drops exactly one look's layouts and the rebuild has the same batches.
+
+**Checks:** Linux and 3DS builds 0 warnings; `make -C tests/formats` 0 failures; `make -C tests/scripts test` rc 0 (all goldens match the oracle); `tools/check.sh` ALL GATES PASSED (smdh SKIP); two independent reviews (first: S1 clock while paused, S2 budget not a cap, S3 test strength; second: overshoot comments, the per-call check's units, phase 4's fragility, an empty bake never erased at a budget of 1 -- all fixed above).
+
+**Not verified:** the owner's New 3DS CIA, a real LEVEL6 playthrough with combat to OLYM_8 (the owner's route reached 30.5 MB; this frees ~2.5-3 MB of it, which may not be all the margin needed: the rest of the first-visit growth is arena-entry data upstream also keeps), and a PROFILE run for the rebuild cost.
+
+**Commit:** this one (fix/todo-level6; not merged, not pushed).
+
+## 2026-11-29 -- LEVEL6 mirrors: the baked cubes de-dithered as the sky is (docs/TODO.md item 2; branch fix/todo-level6)
+
+**Knowledge base:** Obsidian MCP (no note on the mirror bake or a mirror de-dither); Cognee recall unavailable for this (HTTP 409).
+
+**Cause:** the owner's "mirrors look like 8-bit indexed colour" is the panorama's error-diffusion dither. The sky slices are blurred before ETC1 (`SKY_SIGMA`, `gauss_wrap`); the mirror faces were not, and a 512 face samples the panorama at ~1.8 texels a cell (LEVEL5/6), nearest, so the dither showed crisp and ETC1 blocked it. Not a fallback: the cubes were the baked 512 ETC1 ones.
+
+**What:** `arena_tex_export.cpp` also writes each level's mirror panorama (wrapped part, RGB) and each face's cells; `arena_etc1_convert.py` blurs the PANORAMA (sigma 1.0: columns wrapped, rows clamped -- the art is not continuous across the row seam: mean |row 0 - last row| 51/11/183/25 in LEVEL3/5/6/8 against 5-7 between adjacent rows), cuts the faces by `mirrorCubeFace`'s rule, refuses a cube whose unblurred cut is not the exporter's face byte for byte, and encodes. `MIRROR_SETTINGS` v2 re-encodes every cube; `kMirrorBakedVersion` unchanged (the stamp covers the data and geometry; `mirror_cube.h` now says build post-processing is versioned by the settings).
+
+**Evidence:** host decode of LEVEL6 shift 0 (`.git/mdk-review/todo-level6-2026-11-29/mirror/m_cmp_f4.png`, `m_cmp_f0.png`: exported face | shipped ETC1 | new ETC1); shared cube edge +Z/+X mean |difference| 1.6 with the panorama blurred against 8.5 had each face been blurred alone. Old 3DS (old3ds-lan167, 268 MHz, L2 off, stereo on, HD from RomFS) `AUTOQUIT=60 LEVEL=6 HDROMFS=1 GOD=1 NOCLIP=1 AT=-2200,2440,-2900,0 ARENA=OLYM_7 CAPTURE=300,301`, same harness with old and new cubes: frame 300 differs in 10,501 pixels, all on mirror surfaces; their texel-to-texel roughness 35.6 -> 14.9 (`hw_mirror_cmp.png`: old | new | changed in red). Load cost unchanged (same file sizes, 786,496 bytes a cube).
+
+**Tests:** `vm_tests` `MirrorBakedCubes` now also requires each decoded face's roughness under 0.75 of the raw formula's (measured 0.29-0.56); with the old v1 cubes in place it fails 30 checks. Mean |error| against the raw formula 4.2-6.5 (limit 8: blur plus ETC1), upside-down still 2x away.
+
+**Checks:** `make -C tests/scripts build/vm_tests` PASS MirrorBakedCubes; converter incremental (re-run: 0 encoded, 11 kept); independent review: no defect; its comment/test points fixed (row clamp kept, with the measurement).
+
+**Not verified:** the owner's New 3DS; LEVEL3/5/8 mirror cubes only by the converter's cut check and host decode, not a console capture.
+
+**Commit:** this one (fix/todo-level6; not merged, not pushed).
+
+## 2026-11-29 -- Coplanar draws: one rule written down; Linux sun shadow from the unpulled world (docs/TODO.md item 4; branch fix/todo-level6)
+
+**Knowledge base:** Obsidian MCP (`30-architecture/patterns/coplanar-layers-of-one-object-must-take-the-same-transform-path.md`; turok `s7-shadow-decal-seam.md`, `native-depth-state-seam.md`: polygon offset as the N64 decal knob -- not adopted, the ledger's earlier rejection of a depth-map bias stands); Cognee recall HTTP 409.
+
+**Audit** (independent explorer, both backends, every coplanar draw that does not use depth layers): glow halos (3DS world-space nudge, additive, no depth write; Linux screen bloom), bullet holes (stamped into the texture: no coplanar draw), scorches (none in the port), sniper sparks (camera-facing, 1 unit off), Kurt's feet rows (D8, 2 units), his surface marks (a layer, stencil), muzzle flash (0.05 behind Kurt), the ridden board (`boardPull`, 98% of the floor's depth), script objects on surfaces (no layer: a gap, unmeasured), end-of-level torn pieces (lose their layer for a few ticks), the sun shadow map (acne guards). The rule and its exceptions are now written once in `mdk_core/src/render/depth_pull.h`.
+
+**Fix:** the Linux enhanced look cast the sun shadow from the PULLED position of a layered caster (`11_shadow_post.inc`) and lit/shadowed/hazed a layered receiver at its pulled position (`10_enhanced.inc` push+16). The oracle uses `command.World` for both (`Renderer.Enhanced.cpp` `DrawDepth`, `EnhancedVertexUniforms{transform, command.World}`); the 3DS already did. Both now use the draw's own world; the camera's clip transform keeps the pull. D9's "Not looked at" note closed.
+
+**Evidence:** Linux `--enhanced --level=5 --arena=MUSE_4 --fixed-step --size=400x240`, frame 100, `--at=390,100,-1618,90` and `--at=390,100,-1600,180`, before/after: 6 and 63 pixels change, at layered edges (`.git/mdk-review/todo-level6-2026-11-29/zfight/muse4_shadow_before_after.png`). The original look and the 3DS are untouched (`gates_frames` unchanged).
+
+**Checks:** Linux build 0 warnings; `tools/check.sh` ALL GATES PASSED (smdh SKIP); independent review: upstream claim confirmed, the shader uses that matrix only for shading, no other caller; its comment corrections applied.
+
+**Not done (recorded in TODO):** a census of script objects flush with arena faces before deciding whether they need a layer; carrying the layer into the end-of-level torn pieces. No 3DS change, so no console readback.
+
+**Commit:** this one (fix/todo-level6; not merged, not pushed).
+
+## 2026-11-29 -- LEVEL6 pyramid black triangles: named; the data puts them there (docs/TODO.md item 3; branch fix/todo-level6)
+
+**What:** investigation only, no code change. A throwaway census of OLYM_7 (`.git/mdk-review/todo-level6-2026-11-29/pyramid/olym7.csv`: every triangle's colour, flags, layer, plane; `pairs3.txt`/`pairs15.txt`: every same-plane overlap at cap 3 and 15) and Linux captures from eight viewpoints at cap 15 and at upstream's cap 3 (a scratch build from 7b687711; `sbs_all.png`, `faces_cap3_vs_cap15.png`).
+
+**Found:** the pyramid's faces are authored as black base (colour 16, palette (0,0,0), layer 0), mirror tiles (PEN 1005, layer 1) and smaller black stripes over the mirrors (layer 2, because a smaller overlapping triangle goes one layer above a bigger one). The black-over-mirror triangles and areas are listed in docs/TODO.md item 3. Cap 3 vs 15 differs in three slivers only (0-580 px a view); the mirror shift -40 has its cube; the Old 3DS frame at the TODO's viewpoint (`hw_olym7_todo_view.png`, from the item-2 baseline payload) shows the same black. So not D9 and not a missing mirror draw: cause 2.
+
+**Lead, not verified:** each face's triangles sit in one BSP node with the black ones first in the file (node 66: 519-542, mirrors 535-542 last; node 73: 597-613, mirrors 609-613 last; 287 of 325 OLYM_7 dark-over-mirror pairs). If MDKD3D.EXE paints a node in file order, the original shows mirror there. Not checked in Ghidra; upstream's floor test assumes the opposite. Put to the owner as a choice (TODO item 3).
+
+**Commit:** this one (docs only; fix/todo-level6; not merged, not pushed).
+
+## 2026-11-29 -- LEVEL6 heap: the pose caches held to a size cap, least recently used first (replaces the idle timer; docs/TODO.md item 1; branch fix/todo-level6)
+
+**Why:** the owner, on the idle timer of 91a045e1: ten seconds is not long to keep the cache warm, and the preferred rule is a fixed budget with least-recently-used eviction. So nothing is given back until the caches are actually over budget.
+
+**What:** `scripts/pose_cache.{h,cpp}` `trimPoseCaches(capBytes, inUseTicks, maxFrees)`: while the caches hold more than `kPoseCacheCapBytes` (1 MiB, `game/play_memory.h`), evict the entry read longest ago (rest poses and bakes in one order), at most 16 evictions and ~256 heap blocks a frame, shrinking an entry larger than the budget across frames. An entry read within `kPoseInUseSteps` (11 = `kMaxStepsPerFrame` + 1, both frontends' step clamp now read from the same constant) is never evicted, even over the cap: the trim stops and counts it (`capBlocked`), so a scene whose live poses exceed the cap holds over it rather than thrash. A bake's frame table now counts toward its bytes, so a bake shrunk to nothing is erased. The idle cursor walk is gone. Census lines: `evicted`, `made`, `blocked at cap`.
+
+**Evidence -- Old 3DS** (old3ds-lan167, CFGU model 0, 268 MHz, L2 off, stereo on, HD from RomFS), the same LEVEL6 tour payload as the A/B above (`AUTOQUIT=420 LEVEL=6 HDROMFS=1 GOD=1 NOCLIP=1 TOUR=<13 arenas> TOUR_FRAMES=400`), FRESH, 18,686 frames / 25,102 steps. Main heap at each arena entry, no fix / idle timer / cap: first lap end (OLYM_7) 23.12 / 21.39 / 22.01 MB; second-lap peak 24.60 / 22.18 / 22.30 MB (the cap 2.30 MB under no fix, 0.12 MB over the timer). Pose caches at arena entries 0.31-1.23 MB (over the cap only on the frame a busy arena is entered, before the trim), 90 entries evicted, 1,990 poses made, 0 frames blocked at the cap. Frame rate per 300-frame window, mean / first lap / second lap: no fix 47.4 / 53.9 / 41.0, timer 46.5 / 54.0 / 38.5, cap 46.8 / 53.9 / 39.4.
+
+**Evidence -- Linux** (same tour, 10,800 frames): poses 0.72-1.23 MB at arena entries (uncapped: 2.53 MB), 94 evicted, 2,079 made (timer 2,032; uncapped 1,032), 0 blocked.
+
+**Tests:** `tests/formats` `PoseCacheCapEvictsLeastRecentlyUsedAndRebuilds` (LEVEL3-8, every arena animation x the models it moves, rest poses interleaved, each read at its own tick): under the cap nothing goes; over it exactly the oldest prefix goes, no more than needed (the last evicted was still over), ending at or under the cap; ages 0-10 never evicted and age 11 may go; every call within max(budget, one bake's decode buffers) and making progress; running totals equal the recount after every call; a shrunk bake and an evicted one rebuild bit for bit. Non-vacuity: evicting newest first fails 413 checks, ignoring the in-use guard 24, evicting at age 10 19, evicting past the cap 23, ignoring rest poses' age 599,361; ignoring the cap 24 (an earlier form of the test).
+
+**Checks:** Linux and 3DS builds 0 warnings; `make -C tests/formats` 0 failures; `make -C tests/scripts test` rc 0; `tools/check.sh` ALL GATES PASSED (smdh SKIP); independent review: no blockers; its should-fix points (a vacuous "no more than needed" check, rest poses untested, the age-10 boundary, an unbounded scan count, stale TODO wording) and nits (old comments, the step clamp's literal 10, `inUseTicks == 0`, census label) fixed above.
+
+**Not verified:** the owner's route with combat on the CIA; a PROFILE run for the eviction scan and rebuild cost per frame.
+
+**Commit:** this one (fix/todo-level6; not merged, not pushed).

@@ -422,9 +422,12 @@ bool allocEnhancedSet(RendererVk* r, VkImageView colourView, VkImageView indexVi
 }
 
 // Record one enhanced draw: the Lit/Sprite path of drawRecorded.
-// `world` and `wv` are drawRecorded's own matrices for this draw.
-void drawEnhanced(RendererVk* r, const mdk::MeshDraw* draw, const float world[16],
-                  const float wv[16]) {
+// `wv` is drawRecorded's world * depth pull * view for this draw; the lighting
+// and the sun shadow read the surface where it IS -- the draw's own world,
+// unpulled, as the oracle's EnhancedVertexUniforms{transform, command.World}
+// (Renderer.Enhanced.cpp) -- so a layered detail is lit and shadowed in its
+// plane, not up to layer/256 of its distance nearer the camera.
+void drawEnhanced(RendererVk* r, const mdk::MeshDraw* draw, const float wv[16]) {
     const int pass = (int)draw->material.pass;
     const int blend = (int)draw->material.blend;
     const int primitive = (draw->primitive == mdk::Primitive::Lines) ? 1 : 0;
@@ -520,7 +523,7 @@ void drawEnhanced(RendererVk* r, const mdk::MeshDraw* draw, const float world[16
     mulMatrix(wv, r->activeCamera.projection, mvp);
     flipClipY(mvp);
     memcpy(push, mvp, sizeof(mvp));
-    memcpy(push + 16, world, sizeof(float) * 16);
+    memcpy(push + 16, draw->world, sizeof(float) * 16);
 
     VkCommandBuffer cb = mdk::vk::commandBuffer(&r->ctx);
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);

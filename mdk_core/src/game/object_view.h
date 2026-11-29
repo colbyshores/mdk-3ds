@@ -363,6 +363,18 @@ public:
 
     void clear() { layouts_.clear(); }
 
+    // Drop every layout made through `palette` (an arena's colours leaving the
+    // residency: SurfaceCache::releasePalette's moment). A layout is derived data
+    // keyed by its look, so the next draw through that palette lays the model out
+    // again; until then it only held memory -- one layout per model per arena it
+    // was ever drawn in, for the whole level (measured 2026-11-29, Linux LEVEL6
+    // lap: 0.35 MB). No caller keeps a layout pointer past addObject/preload.
+    // Returns the layouts dropped.
+    int32_t forgetPalette(const formats::Palette* palette);
+
+    // How many layouts are kept (the memory census).
+    int32_t layoutCount() const { return (int32_t)layouts_.size(); }
+
 private:
     static void layoutSphere(const scripts::MdkObject& obj, const ObjectLayout& layout,
                              const Mat4& transform, Vec3* center, float* radius);

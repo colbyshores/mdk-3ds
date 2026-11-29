@@ -93,7 +93,9 @@ bool mirrorCubeFace(const formats::Texture& panorama, const int16_t* columns,
 
 // ----------------------------------------------------------------------------
 // THE BAKED CUBES (owner 2026-11-27): kMirrorBakedSize texels a face, ETC1,
-// made at BUILD time from the same cells and faces as above
+// made at BUILD time by the same cells and cut as above, from the panorama
+// DE-DITHERED first (a gaussian, as the sky's; owner 2026-11-28: the mirrors
+// looked like 8-bit indexed colour beside the de-dithered sky)
 // (mdk_3ds/tools/arena_etc1/arena_tex_export.cpp writes each face's RGB,
 // mdk_3ds/tools/arena_etc1_convert.py encodes it with tex3ds and writes one file
 // a cube, romfs:/orig/mirror/level<L>_<shift>.bin), so a level load reads a
@@ -119,8 +121,13 @@ bool mirrorCubeFace(const formats::Texture& panorama, const int16_t* columns,
 // panorama's indices and size, the palette, the wrap width, horizon row and
 // offset, the face size and the version -- so a cube made from other data is
 // refused and the runtime cube is made instead. It cannot see CODE: a change to
-// the pictures' formula (mirrorCubeCells, mirrorCubeFace, mirrorCubeDirection)
+// the pictures' geometry (mirrorCubeCells, mirrorCubeFace, mirrorCubeDirection)
 // must bump kMirrorBakedVersion and MIRROR_VERSION in arena_etc1_convert.py.
+// The build's own post-processing (the de-dither) is versioned by the
+// converter's MIRROR_SETTINGS, which re-encodes every cube when it changes; it
+// does not bump the version, because a cube from before it is the same picture
+// still dithered -- the runtime fallback would only be lower resolution and
+// dithered too.
 // ----------------------------------------------------------------------------
 static constexpr int32_t kMirrorBakedSize = 512;
 static constexpr uint32_t kMirrorBakedVersion = 1;

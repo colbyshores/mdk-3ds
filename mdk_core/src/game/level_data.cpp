@@ -229,6 +229,15 @@ void LevelData::loadPixelsFromMto(void* user, const formats::Texture* texture) {
     }
 }
 
+int64_t LevelData::arenaPixelBytes() const {
+    int64_t bytes = 0;
+    // arenas_ holds the corridors too (they follow their arenas).
+    for (size_t i = 0; i < arenas_.size(); i++) {
+        bytes += arenas_[i]->texturePixelBytes();
+    }
+    return bytes;
+}
+
 LevelData::~LevelData() {
     // The corridors are ours; the arenas belong to the MTO.
     for (size_t i = 0; i < corridors_.size(); i++) {

@@ -414,6 +414,22 @@ ObjectLayout* ObjectView::layoutOf(const formats::Model* model, const ObjectLook
     return layouts_.emplace(key, std::move(made)).first->second.get();
 }
 
+int32_t ObjectView::forgetPalette(const formats::Palette* palette) {
+    int32_t dropped = 0;
+    for (std::map<std::pair<const formats::Model*,
+                            std::pair<const formats::Palette*, const formats::TextureArchive*> >,
+                  std::unique_ptr<ObjectLayout> >::iterator it = layouts_.begin();
+         it != layouts_.end();) {
+        if (it->first.second.first == palette) {
+            layouts_.erase(it++);
+            dropped++;
+        } else {
+            ++it;
+        }
+    }
+    return dropped;
+}
+
 // The C#'s ObjectView.Draw, with the two renderer seam calls replaced by the
 // frame's stream: `renderer.Stream(corners, out mesh, out first)` is the cursor
 // bump at the end of `stream->vertices` -- including its refusal of a batch that

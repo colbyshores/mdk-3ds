@@ -148,7 +148,15 @@ bool exportSky(const std::string& dir, FILE* index, int32_t levelNumber,
 // pica::mirrorFaceTexelsRgb565 keeps it: a mirror is opaque). Row y = 0 first,
 // the face's first memory row. Written to <out>/mirror/:
 //   level<L>_<shift>_<face>.rgb   kMirrorBakedSize^2 RGB
-//   index.tsv                     level, shift, size, stamp (16 hex digits)
+//   level<L>_pano.rgb             the panorama's first wrapWidth columns, every
+//                                 row, RGB (the converter de-dithers THIS, so the
+//                                 faces' shared edges and the 360-degree seam
+//                                 blur the same neighbours, as the sky's do)
+//   level<L>_cells_<face>.bin     the face's cells, kMirrorBakedSize^2 x
+//                                 (u16 column, u16 row) little-endian, before
+//                                 the row shift (mirrorCubeCells)
+//   index.tsv                     level, shift, size, stamp (16 hex digits),
+//                                 wrap width, panorama height
 bool exportMirror(const std::string& dir, FILE* index, int32_t levelNumber,
                   const mdk::LevelData& level) {
     int32_t shifts[mdk::kMirrorRowShiftsMax];
@@ -173,9 +181,46 @@ bool exportMirror(const std::string& dir, FILE* index, int32_t levelNumber,
     std::vector<int16_t> rows(texels);
     std::vector<uint8_t> face(texels);
     std::vector<uint8_t> rgb(texels * 3u);
+    // The panorama itself, its wrapped part, for the converter's de-dither.
+    {
+        const int32_t wrap = dti.skyWrapWidth();
+        const int32_t height = panorama.height();
+        const uint8_t* indices = panorama.indices();
+        std::vector<uint8_t> pano((size_t)wrap * (size_t)height * 3u);
+        for (int32_t y = 0; y < height; y++) {
+            for (int32_t x = 0; x < wrap; x++) {
+                const uint8_t i = indices[(size_t)y * (size_t)panorama.width() + (size_t)x];
+                uint8_t* out = &pano[((size_t)y * (size_t)wrap + (size_t)x) * 3u];
+                out[0] = pal[i * 4 + 0];
+                out[1] = pal[i * 4 + 1];
+                out[2] = pal[i * 4 + 2];
+            }
+        }
+        char name[64];
+        snprintf(name, sizeof(name), "/level%d_pano.rgb", (int)levelNumber);
+        if (!writeFile(dir + name, pano)) {
+            fprintf(stderr, "arena_tex_export: cannot write %s%s\n", dir.c_str(), name);
+            return false;
+        }
+    }
+    std::vector<uint8_t> cells(texels * 4u);
     for (int32_t f = 0; f < mdk::kMirrorCubeFaces; f++) {
         mdk::mirrorCubeCells(f, size, dti.skyWrapWidth(), dti.skyHorizonRow(), dti.skyOffset(),
                              panorama.height(), columns.data(), rows.data());
+        for (size_t t = 0; t < texels; t++) {
+            cells[t * 4 + 0] = (uint8_t)((uint16_t)columns[t] & 0xFF);
+            cells[t * 4 + 1] = (uint8_t)((uint16_t)columns[t] >> 8);
+            cells[t * 4 + 2] = (uint8_t)((uint16_t)rows[t] & 0xFF);
+            cells[t * 4 + 3] = (uint8_t)((uint16_t)rows[t] >> 8);
+        }
+        {
+            char name[64];
+            snprintf(name, sizeof(name), "/level%d_cells_%d.bin", (int)levelNumber, (int)f);
+            if (!writeFile(dir + name, cells)) {
+                fprintf(stderr, "arena_tex_export: cannot write %s%s\n", dir.c_str(), name);
+                return false;
+            }
+        }
         for (int32_t i = 0; i < count; i++) {
             if (!mdk::mirrorCubeFace(panorama, columns.data(), rows.data(), (int32_t)texels,
                                      shifts[i], face.data())) {
@@ -198,8 +243,9 @@ bool exportMirror(const std::string& dir, FILE* index, int32_t levelNumber,
         }
     }
     for (int32_t i = 0; i < count; i++) {
-        fprintf(index, "%d\t%d\t%d\t%016llx\n", (int)levelNumber, (int)shifts[i], (int)size,
-                (unsigned long long)stamp);
+        fprintf(index, "%d\t%d\t%d\t%016llx\t%d\t%d\n", (int)levelNumber, (int)shifts[i],
+                (int)size, (unsigned long long)stamp, (int)dti.skyWrapWidth(),
+                (int)panorama.height());
     }
     return true;
 }
@@ -255,7 +301,7 @@ int main(int argc, char** argv) {
         fclose(skyIndex);
         return 1;
     }
-    fprintf(mirrorIndex, "# level\tshift\tsize\tstamp\n");
+    fprintf(mirrorIndex, "# level\tshift\tsize\tstamp\twrap_width\theight\n");
     std::set<std::string> writtenKeys;
     int32_t entries = 0;
     int32_t skipped = 0;

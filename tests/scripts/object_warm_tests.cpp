@@ -135,6 +135,62 @@ int runObjectWarmTests(const formats::MdkData& data) {
     // Not vacuous: real batches were compared, own models included.
     WARM_CHECK(batchesChecked > 0);
     WARM_CHECK(arenasWithOwnModels > 0);
+
+    // ObjectView::forgetPalette (game/play_memory.h; docs/TODO.md item 1): one
+    // view, the global models laid out through two arenas' looks; forgetting the
+    // first look's palette drops exactly its layouts, keeps the other look's (the
+    // same model address answers the same layout), and the next ask lays the
+    // model out again with the same batches.
+    if (level.arenas().size() >= 2) {
+        const formats::Arena* first = nullptr;
+        const formats::Arena* other = nullptr;
+        for (size_t a = 0; a < level.arenas().size() && other == nullptr; a++) {
+            const formats::Arena* arena = level.arenas()[a];
+            if (first == nullptr) {
+                first = arena;
+            } else if (&level.paletteOf(arena) != &level.paletteOf(first)) {
+                other = arena;
+            }
+        }
+        WARM_CHECK(other != nullptr);
+        if (other != nullptr) {
+            ObjectLook lookA;
+            lookA.palette = &level.paletteOf(first);
+            lookA.archives = level.archivesOf(first);
+            ObjectLook lookB;
+            lookB.palette = &level.paletteOf(other);
+            lookB.archives = level.archivesOf(other);
+            std::vector<formats::Model> globals(cmi.modelOffsets().size());
+            ObjectView view(resolver);
+            std::vector<const ObjectLayout*> keptB(globals.size(), nullptr);
+            std::vector<size_t> batchesA(globals.size(), 0);
+            int laidOut = 0;
+            for (size_t g = 0; g < globals.size(); g++) {
+                if (!cmi.model(cmi.modelOffsets()[g].first, &globals[g])) {
+                    continue;
+                }
+                const ObjectLayout* a = view.layoutOf(&globals[g], lookA);
+                batchesA[g] = a ? a->batches.size() : 0;
+                keptB[g] = view.layoutOf(&globals[g], lookB);
+                laidOut++;
+            }
+            const int32_t before = view.layoutCount();
+            WARM_CHECK(laidOut > 0 && before == 2 * laidOut);
+            const int32_t dropped = view.forgetPalette(lookA.palette);
+            WARM_CHECK(dropped == laidOut);
+            WARM_CHECK(view.layoutCount() == before - dropped);
+            WARM_CHECK(view.forgetPalette(lookA.palette) == 0);   // nothing left to drop
+            for (size_t g = 0; g < globals.size(); g++) {
+                if (keptB[g] != nullptr) {
+                    WARM_CHECK(view.layoutOf(&globals[g], lookB) == keptB[g]);   // untouched
+                }
+                const ObjectLayout* again = globals[g].partList.empty() && batchesA[g] == 0
+                                                ? nullptr
+                                                : view.layoutOf(&globals[g], lookA);
+                WARM_CHECK((again ? again->batches.size() : 0) == batchesA[g]);
+            }
+        }
+    }
     return failures;
 }
 

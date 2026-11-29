@@ -94,6 +94,7 @@
 #include "game/effects_view.h"
 #include "game/object_draw.h"
 #include "game/object_view.h"
+#include "game/play_memory.h"
 #include "game/player.h"
 #include "game/loading_screen.h"
 #include "game/sniper_view.h"
@@ -102,6 +103,7 @@
 #include "render/render.h"
 #include "formats/ascii_case.h"
 #include "scripts/game_stats.h"
+#include "scripts/pose_cache.h"
 #include "scripts/script_runtime.h"
 #include "util/math_lut.h"
 #include "platform/filesystem_romfs.h"
@@ -981,6 +983,8 @@ int main(int argc, char** argv) {
     // ---------------------------------------------------------------------
     mdk::MaterialResolver objectResolver(&level.dti(), mdk::Shading::Lit);  // see view.setShading
     mdk::ObjectView objectView(objectResolver);
+    // The palette releases objectView's layouts have followed (game/play_memory.h).
+    int32_t layoutReleasesSeen = surfaces.paletteReleases();
     mdk::ObjectDraw objectDraw;
     // Sniper mode's view besides the world through the scope: the overlay's state
     // and the clip's inset (game/sniper_view.h; no round-camera insets here).
@@ -1394,7 +1398,9 @@ int main(int argc, char** argv) {
     // ---------------------------------------------------------------------
     double last = mdk::nowSeconds();
     const float step = mdk::flow::GameFlow::stepFor(false, false, 0.0f);
-    const float maxPending = step * 10.0f;  // the C#'s ten-step ceiling
+    // the C#'s ten-step ceiling (play_memory.h: the pose cache's in-use span
+    // is sized from it)
+    const float maxPending = step * (float)mdk::play_memory::kMaxStepsPerFrame;
     float pending = 0.0f;
     // The HUD's blink runs on the C#'s 30 Hz clock and not on the frame's, so it
     // needs its own accumulator beside `pending` (Viewer.cs:535-538, and the same
@@ -1887,6 +1893,10 @@ int main(int argc, char** argv) {
                 if (runtime) {
                     runtime->update(step);
                 }
+                // The pose caches' clock runs with the simulation, not the frame:
+                // a paused game or a strike frame (no steps) ages nothing, so the
+                // least-recently-used order is play time (game/play_memory.h).
+                mdk::scripts::poseCacheTick();
                 if (runtime) {
                     // The bullet holes the step stamped (special_130, package #16): the C#'s
                     // TextureStamped -> MaterialResolver.Refresh (Viewer.cs:263), each changed
@@ -1942,6 +1952,24 @@ int main(int argc, char** argv) {
                         char tag[48];
                         snprintf(tag, sizeof(tag), "arena %s", probed.c_str());
                         mdk::heapProbe(tag);
+                        // What the level's play holds (game/play_memory.h): the
+                        // caches the census can name, so a run that grows says
+                        // which. One walk of the arenas' textures per arena change.
+                        const mdk::scripts::PoseCacheStats poses = mdk::scripts::poseCacheStats();
+                        mdk::log3dsPrintf(
+                            "census[%s]: poses %d rest + %d baked = %lldK (frames %d %lldK, "
+                            "tracks %lldK, evicted %d, made %d, blocked at cap %d); layouts %d; "
+                            "decoded %d; objects %d; models %d; anims %d; arena pixels %lldK",
+                            probed.c_str(), (int)poses.restPoses, (int)poses.bakedPairs,
+                            (long long)((poses.restBytes + poses.frameBytes + poses.trackBytes) >> 10),
+                            (int)poses.builtFrames, (long long)(poses.frameBytes >> 10),
+                            (long long)(poses.trackBytes >> 10), (int)poses.trimmed,
+                            (int)poses.framesMade, (int)poses.capBlocked,
+                            (int)objectView.layoutCount(),
+                            (int)runtime->decodedInstructions(),
+                            (int)runtime->listedObjects(), (int)runtime->cachedModels(),
+                            (int)runtime->cachedAnimations(),
+                            (long long)(level.arenaPixelBytes() >> 10));
                     }
                 }
                 // The music follows Kurt's arena, which the scripts set (C#
@@ -2265,6 +2293,21 @@ int main(int argc, char** argv) {
             const int32_t builtViews =
                 arenaViews.sync(streamCurrent, streamSecond, *frameDrawn, bubbleHints);
             while (svcGetSystemTick() < viewBuildUntil && arenaViews.stepBuild(true)) {
+            }
+            // What play gives back as it goes (game/play_memory.h; docs/TODO.md
+            // item 1, the CIA's LEVEL6 out-of-memory): the pose caches held to
+            // their size cap, least recently used first (the clock ticks in the
+            // step loop), a small budget a frame, and the object layouts of every
+            // palette the sync released. The Linux frontend makes the same calls.
+            mdk::scripts::trimPoseCaches(mdk::play_memory::kPoseCacheCapBytes,
+                                         mdk::play_memory::kPoseInUseSteps,
+                                         mdk::play_memory::kPoseTrimFreesPerFrame);
+            while (layoutReleasesSeen < surfaces.paletteReleases()) {
+                if (const mdk::formats::Palette* gone =
+                        surfaces.releasedPalette(layoutReleasesSeen)) {
+                    objectView.forgetPalette(gone);
+                }
+                layoutReleasesSeen++;
             }
             const double stream2 = mdk::nowSeconds();
             // THE HD WINDOW FOLLOWS KURT (docs/3DS_ARCHITECTURE.md 4): when his

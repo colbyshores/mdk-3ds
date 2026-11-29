@@ -299,9 +299,11 @@ occupying the same space, do this" -- one rule, everywhere.
   sin(view angle) units high (an estimate from the pull's geometry, not a measurement) -- under
   0.2 units 20 units away at a 15 degree view, a twentieth of Kurt's height. Kurt himself is
   drawn over his own floor (D8). Only MUSE_4 (to 9) and COLYM_7 (to 5) go past layer 4.
-- **Not looked at.** The Linux enhanced look's sun shadow pass pulls a layered caster towards
-  the camera too (`mdk_linux/src/render/vulkan/11_shadow_post.inc`), so MUSE_4's ring casts
-  from up to three times further off its floor than before.
+- **Shadows (fixed 2026-11-29).** The Linux enhanced look used to cast and receive the sun
+  shadow from the PULLED position (`11_shadow_post.inc`, `10_enhanced.inc`), so MUSE_4's ring
+  cast from up to three times further off its floor. Both now use the draw's own world, as the
+  oracle does (`DrawDepth`, `EnhancedVertexUniforms`); the 3DS already did. The rule is written
+  once in `mdk_core/src/render/depth_pull.h`.
 
 ## What is left
 

@@ -335,8 +335,12 @@ void etc1FaceTexel(const uint8_t* face, int32_t size, int32_t x, int32_t y, uint
 // THE BAKED CUBES THE BUILD MADE (build-arena-etc1/mirror, when this worktree has
 // built the 3DS RomFS): every texel of every face, decoded as the PICA reads
 // ETC1, against the palette colour of the cell the runtime formula gives it at
-// kMirrorBakedSize -- within ETC1's loss on average, and much nearer than the
-// same face read upside down (the orientation is what a wrong layout breaks).
+// kMirrorBakedSize -- within the build's de-dither and ETC1's loss on average,
+// and much nearer than the same face read upside down (the orientation is what a
+// wrong layout breaks). AND DE-DITHERED (docs/TODO.md item 2): the decoded face's
+// texel-to-texel roughness (mean |difference| to the right and below neighbours)
+// is well under the raw formula's, which carries the panorama's error-diffusion
+// dither; a build that dropped the blur fails this.
 int runMirrorBakedTests(const formats::MdkData& data, bool* skipped) {
     g_failures = 0;
     *skipped = false;
@@ -399,10 +403,29 @@ int runMirrorBakedTests(const formats::MdkData& data, bool* skipped) {
                                     (size_t)f * (size_t)kMirrorBakedFaceBytes;
             double error = 0.0;
             double flipped = 0.0;
+            double roughBaked = 0.0;
+            double roughRaw = 0.0;
             for (int32_t y = 0; y < size; y++) {
                 for (int32_t x = 0; x < size; x++) {
                     uint8_t rgb[3];
                     etc1FaceTexel(blocks, size, x, y, rgb);
+                    if (x + 1 < size && y + 1 < size) {
+                        uint8_t right[3];
+                        uint8_t below[3];
+                        etc1FaceTexel(blocks, size, x + 1, y, right);
+                        etc1FaceTexel(blocks, size, x, y + 1, below);
+                        const uint8_t* raw = pal + face[(size_t)y * (size_t)size + (size_t)x] * 4;
+                        const uint8_t* rawRight =
+                            pal + face[(size_t)y * (size_t)size + (size_t)x + 1] * 4;
+                        const uint8_t* rawBelow =
+                            pal + face[(size_t)(y + 1) * (size_t)size + (size_t)x] * 4;
+                        for (int32_t c = 0; c < 3; c++) {
+                            roughBaked += fabs((double)rgb[c] - (double)right[c]) +
+                                          fabs((double)rgb[c] - (double)below[c]);
+                            roughRaw += fabs((double)raw[c] - (double)rawRight[c]) +
+                                        fabs((double)raw[c] - (double)rawBelow[c]);
+                        }
+                    }
                     const uint8_t* want = pal + face[(size_t)y * (size_t)size + (size_t)x] * 4;
                     const uint8_t* upside =
                         pal + face[(size_t)(size - 1 - y) * (size_t)size + (size_t)x] * 4;
@@ -416,10 +439,14 @@ int runMirrorBakedTests(const formats::MdkData& data, bool* skipped) {
             flipped /= (double)texels * 3.0;
             if (i == 0 || f == 0) {
                 printf("  mirror baked: LEVEL6 shift %d face %d: mean |error| %.2f "
-                       "(read upside down %.2f)\n", (int)shifts[i], (int)f, error, flipped);
+                       "(read upside down %.2f), roughness %.0f against the raw %.0f\n",
+                       (int)shifts[i], (int)f, error, flipped, roughBaked, roughRaw);
             }
             check(error < 8.0, "a baked face decodes to the runtime formula's colours "
-                               "within ETC1's loss (mean |error| under 8 of 255)");
+                               "within the de-dither and ETC1's loss (mean |error| under 8 "
+                               "of 255)");
+            check(roughBaked < 0.75 * roughRaw, "a baked face is de-dithered (its texel-to-"
+                                                "texel roughness well under the raw formula's)");
             check(error * 2.0 < flipped, "a baked face is the right way up (twice as near as "
                                          "the same face upside down)");
         }

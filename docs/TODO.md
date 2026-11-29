@@ -42,7 +42,14 @@ Evidence folders under `.git/mdk-review/` are local to this machine, not in git.
 
 ## 1. Crash: the CIA runs out of main memory in LEVEL6 (highest priority)
 
-- [ ] Fix.
+- [ ] Fix. **Partly done 2026-11-29 (branch `fix/todo-level6`, `docs/WORK_LEDGER.md`):** attributed
+  on Linux with massif. The pose caches are now held to a 1 MiB size cap, least recently used
+  first (the owner's choice over an idle timer), never evicting what the last frame read; the object
+  layouts go with their arena's palette (`game/play_memory.h`). Measured under the earlier idle
+  timer (Old 3DS tour, peak main heap 24.60 -> 22.18 MB); the cap's own console figures are in the
+  ledger. Still open: a CIA playthrough with combat to OLYM_8 on the owner's route (it reached
+  30.5 MB; the caps free ~1.5-2.5 MB of it), and a PROFILE run for the eviction and rebuild cost.
+  The 3DS logs `census[ARENA]` at each arena change to attribute any further growth.
 
 ### Facts
 
@@ -125,7 +132,11 @@ Per-arena or per-model containers that only grow during a level (released at the
 
 ## 2. LEVEL6 mirrors look like 8-bit indexed colour (owner: a regression)
 
-- [ ] Investigate and fix.
+- [x] Investigate and fix. **Done 2026-11-29 (branch `fix/todo-level6`, `docs/WORK_LEDGER.md`):**
+  cause 1 -- the faces were not de-dithered. The panorama is now blurred like the sky before the
+  faces are cut (`MIRROR_SETTINGS` v2). Old 3DS readbacks before/after in
+  `.git/mdk-review/todo-level6-2026-11-29/mirror/`; `MirrorBakedCubes` checks the de-dither.
+  Awaiting the owner's look on the New 3DS.
 
 ### Facts
 
@@ -171,7 +182,24 @@ about 440 ms to read them), `tests/scripts/mirror_cube_tests.cpp` still passing.
 
 ## 3. LEVEL6: black triangles on the central pyramid
 
-- [ ] Investigate.
+- [x] Investigate. **Done 2026-11-29 (`docs/WORK_LEDGER.md`; evidence
+  `.git/mdk-review/todo-level6-2026-11-29/pyramid/`). Cause 2: the level data puts them there.**
+  Every pyramid mirror is PEN 1005 (row shift -40, which has a cube). Each face is a three-deep
+  stack: a big black base (colour 16 = pure black, layer 0), the mirror tiles (layer 1), then
+  smaller black stripes (layer 2) over the mirrors, because the layer rule puts a smaller
+  overlapping triangle above a bigger one. Black over mirror: +X face triangles 602, 604, 606, 608,
+  605, 607, 581, 584 (layer 2) over mirrors 609-613, 587, 590 (~5,800 sq units); +Y face 569, 573,
+  575, 572, 574, 548 (layer 2) and 571 (layer 1) over 576-580, 551 (~4,400); -X and -Y only thin edge
+  strips. Cap 3 (upstream's) and cap 15 give the same picture except three slivers (544, 582, 585:
+  layer 4 -> 3, ~85 sq units): **not D9.** Every mirror triangle is drawn: **not cause 3.** The
+  console frame at the TODO's viewpoint shows the same black as Linux.
+  - [ ] **Owner's choice:** (A) keep it -- it is upstream's picture and the data as read; (B) check
+    in Ghidra the order MDKD3D.EXE paints a BSP node's triangles: the black ones come FIRST in the
+    file in 287 of OLYM_7's 325 dark-over-mirror pairs, so if the original paints a node in file
+    order the mirrors land on top there and the port is wrong (a divergence from upstream, whose
+    test `AFloorHalfUnderAMirrorTileIsOverIt` pins the opposite for floor triangle 2); (C) mirror
+    over black on mirror planes only (a per-material patch, which the owner has ruled out in
+    general). Not changed until the owner picks.
 
 ### Facts
 
@@ -214,7 +242,14 @@ Linux, and put the choice to the owner if the level data itself says black.
   offset so shared edges stay shared (`e045639f`; the decal fix it builds on is `ad997c4f`), and every
   3DS arena draw path was audited as applying it. Tests: `tests/scripts/pica_matrix_tests.cpp`
   (`testTheDepthPullIsADepthOffset`), `tests/scripts/layer_tests.cpp`.
-- [ ] Explore the rest: coplanar draws that do **not** use depth layers (effect halos and scorches,
+- [x] Explore the rest. **Done 2026-11-29 (branch `fix/todo-level6`, `docs/WORK_LEDGER.md`):** every
+  non-layer coplanar draw audited on both backends; the rule is written once in
+  `mdk_core/src/render/depth_pull.h` with its standing exceptions (board pull, D8 feet rows, the 3DS
+  glow halo nudge, the sun map's acne guards). One fix: the Linux enhanced look cast and received
+  the sun shadow from the pulled position (upstream uses the world): both now unpulled. Open, not
+  measured: script objects flush with arena faces (needs a census first), end-of-level torn pieces
+  losing their layer for a few ticks. The original item, for reference:
+  explore the rest: coplanar draws that do **not** use depth layers (effect halos and scorches,
   shadows on floors, the snowboard pull `KurtSprite::boardPull`, Kurt's feet pull in
   `game/kurt_sprite.cpp`, script-placed objects lying on surfaces, the sky-shadow and glow passes).
   For each: route it through the same rule, or record why it differs. Write the rule down once.
