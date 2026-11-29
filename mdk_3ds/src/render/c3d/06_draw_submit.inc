@@ -244,7 +244,7 @@ static void drawRecorded(RendererC3D* r, const PreparedDraw* p) {
     // sign on its wall -- has a depth layer (arena_scene.cpp), and the C# draws it
     // scaled towards the camera by layer/256 of its distance: the same place on
     // screen, nearer in depth. Without it the two are at the same depth and the
-    // LEQUAL test picks a winner per pixel from rounding, which flickers as the
+    // depth test picks a winner per pixel from rounding, which flickers as the
     // camera moves (and the batch order puts some details BEFORE their wall).
     // The Vulkan backend applies the oracle's matrix (12_draw.inc); this backend
     // applies the same depth as one constant on the draw's z column, which keeps
@@ -330,8 +330,10 @@ static void drawRecorded(RendererC3D* r, const PreparedDraw* p) {
     } else if (p->stencil == kStencilKurtOver) {
         wantedDepth.always = true;
     }
+    // depthSunMap: the sun map's pass leaves LEQUAL installed with a state that
+    // otherwise reads like Solid's, so a draw after it must reinstall.
     if (r->depthTest != wantedDepth.test || r->depthWrite != wantedDepth.write ||
-        r->depthAlways != wantedDepth.always) {
+        r->depthAlways != wantedDepth.always || r->depthSunMap) {
         installDepthState(r, wantedDepth);
     }
     // The camera's arena over the other one (06_queue.inc prepareQueue): cached,

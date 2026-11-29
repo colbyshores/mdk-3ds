@@ -242,16 +242,19 @@ bool arenaBatchVisible(const formats::Arena* arena, const ArenaBatch& batch);
 
 // The highest depth layer computeArenaDepthLayers gives: 15, where upstream's
 // Layers::Highest is 3 (docs/DIVERGENCES.md D9; the reason is at its use in
-// arena_scene.cpp). Whatever keeps one slot a layer is sized from this
-// (KurtSprite::kMarkRuns).
+// arena_scene.cpp). File order (D10) reaches 4 in the retail arenas, so the
+// cap is now headroom rather than a limit any arena meets. Whatever keeps one
+// slot a layer is sized from this (KurtSprite::kMarkRuns).
 const int32_t kArenaHighestLayer = 15;
 
 // Computes the depth layer of every triangle in `triangleIndices`.
 //
-// This is the shared geometry half of the C# Layers.Of
-// (src/Mdk.Game/Level/Layers.cs): triangles on the same plane are stacked
-// from the biggest outwards, and a smaller triangle that overlaps a bigger
-// one is one layer above it. `vertices` and `triangleIndices` use the
+// The shared geometry half of the C# Layers.Of (src/Mdk.Game/Level/Layers.cs),
+// over the ORIGINAL'S PAINT ORDER (docs/DIVERGENCES.md D10): triangles on the
+// same plane are stacked in file order, and a triangle that overlaps an
+// earlier one is one layer above it -- MDKD3D.EXE paints a BSP node's list in
+// increasing index with no depth buffer, so the later one is the one seen.
+// Upstream stacks from the biggest outwards instead. `vertices` and `triangleIndices` use the
 // formats' own vector type; the returned vector has one layer per triangle.
 //
 // Returns false when the output pointer is null or the index list does not

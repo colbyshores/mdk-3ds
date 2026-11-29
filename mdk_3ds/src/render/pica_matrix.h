@@ -330,6 +330,10 @@ struct DepthState {
     // test (GPU_ALWAYS) and is written as `write` says, colour included. The
     // stencil is what limits it, to the surfaces of his own space.
     bool always = false;
+    // The sun-shadow map's own pass: its depth map is the shadow convention
+    // (kShadowDepthMap*, nearer the sun stores LESS), so its test is LEQUAL
+    // where every eye pass's is GEQUAL (THE MAP IS REVERSED).
+    bool sunMap = false;
 };
 
 // THE SUN SHADOW'S RECEIVE PASS: tested for equality, never written.
@@ -559,45 +563,61 @@ bool alphaTestPasses(int alphaByte);
 // `C3D_DepthMap(kDepthMapIsZBuffer, kDepthMapScale, kDepthMapOffset)`, and the
 // raw depth clear value for `C3D_RenderTargetClear`.
 //
-// WHY THESE NUMBERS. `eyeViewProjection` converts the engine's NDC z from [0,1]
-// to [-1,0] (near = -1, far = 0). The PICA then stores `z*zScale + zOffset`, and
-// the citro3d actually linked here applies NO hidden bias to those two
-// arguments: `C3D_DepthMap` is `strb r0,[r4,#233]; bl f32tof24; str r0,[r4,#224];
-// vmov.f32 s0,s16; bl f32tof24; str r0,[r4,#228]` and nothing else (measured on
+// THE MAP IS REVERSED: NEAR STORES 1, FAR STORES 0, AND THE TEST IS GPU_GEQUAL.
+// `eyeViewProjection` converts the engine's NDC z from [0,1] to [-1,0] (near =
+// -1, far = 0). The PICA then stores `z*zScale + zOffset` in its 24-bit floats
+// (1.7.16: 16 mantissa bits), and the citro3d linked here applies NO hidden bias
+// to the two arguments (`C3D_DepthMap` is `strb r0,[r4,#233]; bl f32tof24; str
+// r0,[r4,#224]; vmov.f32 s0,s16; bl f32tof24; str r0,[r4,#228]`, measured on
 // the linked archive: `arm-none-eabi-objdump -d $DEVKITPRO/libctru/lib/
-// libcitro3dd.a`, section `.text.C3D_DepthMap`). So the stored depth here is
-// `zNdc + 1`: near = 0, far = 1 — the SAME direction as the oracle's [0,1] with
-// LESS_OR_EQUAL, which is why the test function is GPU_LEQUAL and not the
-// GPU_GREATER that citro3d's own default state pairs with its own default map.
+// libcitro3dd.a`, section `.text.C3D_DepthMap`).
 //
-// The pairing is not invented here. Forsaken — the sibling port, same house,
-// running on this hardware — installs `C3D_DepthMap(true, 1.0f, 1.0f)` with
-// `C3D_DepthTest(true, GPU_LESS, GPU_WRITE_ALL)` and clears the depth to
-// 0xFFFFFF (vault: 10-projects/forsaken/findings/
-// citro3d-renderer-architecture-and-vertex-pipeline.md,
-// citro3d-missile-chase-cam-per-eye-scissored-clear.md). citro3d's own default
-// is the REVERSED range — `C3D_DepthMap(true, -1.0f, 0.0f)` with GPU_GREATER and
-// a clear of 0 (vault: 60-references/3ds-platform/citro3d/
-// 01-overview-and-init.md) — and that is the pairing the "the 3DS's depth
-// convention is the opposite of the desktop's" note in this backend's history
-// was describing. Both conventions are in the wild; these numbers pick the one
-// that matches the oracle.
+// WHY REVERSED (2026-11-29, the owner's photos of LEVEL6's mirror room: the
+// layered floor tiles flickering in the DISTANCE only, "on the mip maps"). The
+// perspective z/w of anything past a few hundred units is just under 0, a
+// tiny number that the f24 holds with all 16 bits of mantissa. The old map
+// (scale 1, OFFSET 1, stored z + 1: near 0, far 1) added 1 to it, and the sum
+// is a number just under 1, where an f24 step is 2^-17 -- about 128 of the
+// buffer's 2^-24 steps. So every distant fragment's depth was rounded to a
+// 128-unit grid, and a depth layer's pull, which is 1/256 of the distance (66
+// buffer units at 500, 33 at 1000), fell inside one grid step: the layer and
+// its base stored the SAME depth for a run of pixels, and the LEQUAL tie went
+// to whichever was drawn later, pixel by pixel and frame by frame. Modelled
+// (the PICA's z/w through f24, the offset, then 24 bits) over every distance:
+// layer 1 ties on 16% of pixels at 300 units, 52% at 500, 84% at 1200; layer 2
+// on 37% at 800. Close up the pull is hundreds of units and nothing ties,
+// which is why the fix of 2026-11-28 held near the camera and the fight
+// survived only far away -- where the textures are on their small mip levels.
 //
-// AND THE CHOICE DOES NOT DEPEND ON THE ONE THING THAT CANNOT BE CHECKED HERE.
-// Older citro3d releases folded a bias into these arguments (`z*0.5 + 0.5` for
-// the z-buffer form). Whether the linked library does — measured above: it does
-// not — or a future one does, `(scale 1, offset 1)` over the converted range
-// maps [-1,0] monotonically INCREASING with distance into a subset of [0,1], and
-// 0xFFFFFF is the buffer's maximum under either byte order of a
-// DEPTH24_STENCIL8 word. Those are exactly the three properties the depth test
-// needs: nearer fragments store less, so GPU_LEQUAL keeps them; nothing in the
-// frustum falls outside the buffer; and the cleared buffer accepts everything.
-// A SIGN error is not covered by that argument — and a sign error is what
-// `storedDepth` against the real eye matrix pins in the test suite.
+// The reversed map (scale -1, offset 0: stored -z) adds nothing, so the
+// stored depth keeps the f24's full precision near 0 -- exactly where distant
+// fragments are -- and the same model ties on 0% of pixels for layers 1 and 2
+// at every distance to 8000 units. This is the standard reversed-z
+// arrangement (floating-point depth is densest near 0, so far goes there), and
+// citro3d's own default is this map with GPU_GREATER and a clear of 0 (vault:
+// 60-references/3ds-platform/citro3d/01-overview-and-init.md).
+//
+// THE THREE MUST AGREE, and nothing on the screen says when they do not:
+// nearer stores MORE, so the test that keeps the nearer fragment is GEQUAL (the
+// oracle's LESS_OR_EQUAL mirrored: the tie still goes to the later draw), and
+// the clear is 0, the far plane's own value, which every fragment in the
+// frustum passes. `storedDepth`, `depthPasses` and the host suite pin all three.
+//
+// THE SUN-SHADOW MAP keeps its own convention: its caster shader writes the
+// depth itself (mdk_caster.v.pica, `z + w`, near the sun 0) and the receive
+// compares against that, so the map's pass installs `kShadowDepthMap*` (the old
+// pair) and its own GPU_LEQUAL (installDepthState's `sunMap`).
 constexpr bool kDepthMapIsZBuffer = true;
-constexpr float kDepthMapScale = 1.0f;
-constexpr float kDepthMapOffset = 1.0f;
-constexpr uint32_t kDepthClearValue = 0x00FFFFFFu;
+constexpr float kDepthMapScale = -1.0f;
+constexpr float kDepthMapOffset = 0.0f;
+constexpr uint32_t kDepthClearValue = 0x00000000u;
+
+// The sun-shadow map's pass: its own target, its own depth buffer and the
+// convention its caster shader computes in (stored z + 1: 0 nearest the sun),
+// unchanged by the reversal above. kShadowDepthClearValue is that buffer's far.
+constexpr float kShadowDepthMapScale = 1.0f;
+constexpr float kShadowDepthMapOffset = 1.0f;
+constexpr uint32_t kShadowDepthClearValue = 0x00FFFFFFu;
 
 // Convert the seam's clear colour to the word `C3D_RenderTargetClear` wants.
 //
@@ -791,12 +811,26 @@ inline size_t textureTexelIndex(uint32_t x, uint32_t y, uint32_t paddedWidth) {
 float storedDepth(float zNdc);
 
 // True when a fragment whose converted NDC z is `zNdc` passes a buffer holding
-// `stored`, under the oracle's LESS_OR_EQUAL and the pass's own `test` flag.
+// `stored`, under the oracle's LESS_OR_EQUAL as this map spells it (GEQUAL:
+// nearer stores more) and the pass's own `test` flag.
 //
 // The equality is load-bearing, not a rounding hedge: a fragment exactly on the
 // far plane stores exactly the value the buffer was cleared to, so a strict
-// LESS would reject the far plane and anything that touches it.
+// GREATER would reject the far plane and anything that touches it.
 bool depthPasses(const DepthState& state, float zNdc, float stored);
+
+// The model of the PICA's arithmetic, for the precision the reversal exists
+// for: `zNdc` rounded to the f24 (1.7.16) the rasteriser holds, the depth map
+// applied in f24, and the result as the 24-bit buffer word. The host suite
+// asks whether a depth layer's pull stays strictly nearer than its base at
+// distance under it (THE MAP IS REVERSED, above).
+uint32_t storedDepthWord(float zNdc);
+float toF24(float value);
+
+// The sun-shadow map's stored depth for a clip z (its own map,
+// kShadowDepthMap*: z + 1, 0 nearest the sun) -- what the caster pass's depth
+// buffer keeps the nearer of.
+float storedShadowDepth(float zNdc);
 
 // How many passes this frame draws, the eye offset for each of them, and the
 // distance where the two eyes' pictures meet (`eyeViewProjection`'s
@@ -837,10 +871,11 @@ EyePlan eyePlan(float slider, float separation, float convergence);
 //
 // computed by the VERTEX SHADER, not the PICA's fog unit. The fog unit indexes
 // a 128-entry table by the STORED depth, and with this camera (near 0.5, far
-// 20000, a z-buffer) every point past ~64 units lands between the table's first
-// two entries: at 1000 units it would keep 0.08 of the colour where the PC keeps
-// exp(-0.2) = 0.82. A w-buffer would fix the index but replaces the pinned depth
-// map of the whole original look (kDepthMapIsZBuffer) for a cosmetic toggle.
+// 20000, a z-buffer) every point past ~64 units lands between two neighbouring
+// entries at one end of the table (the far end, now the map is reversed): the
+// table cannot tell 100 units from 10,000. A w-buffer would fix the index but
+// replaces the pinned depth map of the whole original look (kDepthMapIsZBuffer)
+// for a cosmetic toggle.
 //
 // So the shader (mdk_c3d.v.pica) takes `kept = ex2(haze.x * clip.w)` per vertex
 // -- clip.w is the eye depth -- and multiplies it into the primary colour's
@@ -1320,7 +1355,8 @@ bool shadowRefreshDue(int32_t setting, int32_t framesSince, uint64_t ticksSince)
 // World -> the CASTER pass's clip space: the sun matrix's x and y as they are
 // (a texture target's clip x, y are its s, t: glowLevelCorner), and its depth
 // d in [0, 1] as clip z = d - w, so the depth this backend's map stores
-// (z + 1, kDepthMapScale / kDepthMapOffset) IS d: 0 at the sun's near plane.
+// (z + 1, kShadowDepthMapScale / kShadowDepthMapOffset: storedShadowDepth) IS
+// d: 0 at the sun's near plane.
 void sunCasterMatrix(const float sun[16], float out[16]);
 
 // World -> the shadow map's (u, v, depth, 1): u = x / 2 + 1/2, v = y / 2 + 1/2

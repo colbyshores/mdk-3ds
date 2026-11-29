@@ -1149,6 +1149,40 @@ def adjudicate(text, quiet=False):
               "%d C3D_DepthTest call site(s); the cache is the only writer, so a second one "
               "writes behind its back" % len(depth))
 
+    # THE DEPTH MAPS PAIR WITH THEIR TESTS (2026-11-29, the reversed eye map:
+    # pica_matrix.h THE MAP IS REVERSED). The eyes' map is kDepthMapScale /
+    # kDepthMapOffset with GEQUAL; the sun map's is kShadowDepthMapScale /
+    # kShadowDepthMapOffset with LEQUAL. A call that names the other pair, or one
+    # of each, inverts depth on that target with no error and no picture a host
+    # can see -- the native shadows read 1 - d, or every eye fragment fails. So:
+    # every C3D_DepthMap call names ONE pair (its two names on the call), the eye
+    # pair is installed in installEye and nowhere else, and the shadow pair only
+    # inside castShadows / testNativeShadowWrites. The call spans two lines, so
+    # the pair is read over the call's text up to its `;`.
+    blanked = blank_cached(text)
+    eye_range = line_range(text, body_span(text, "installEye"))
+    shadow_ranges = [line_range(text, body_span(text, n))
+                     for n in ("castShadows", "testNativeShadowWrites")]
+    bad_maps = []
+    eye_maps = 0
+    for m in re.finditer(r"C3D_DepthMap\(", blanked):
+        ln = text.count("\n", 0, m.start()) + 1
+        call = blanked[m.start():blanked.find(";", m.start())]
+        eye_pair = "kDepthMapScale" in call and "kDepthMapOffset" in call
+        sun_pair = "kShadowDepthMapScale" in call and "kShadowDepthMapOffset" in call
+        mixed = ("kDepthMapScale" in call) != ("kDepthMapOffset" in call) or \
+                ("kShadowDepthMapScale" in call) != ("kShadowDepthMapOffset" in call)
+        in_eye = eye_range and eye_range[0] <= ln <= eye_range[1]
+        in_sun = any(r and r[0] <= ln <= r[1] for r in shadow_ranges)
+        if mixed or eye_pair == sun_pair or (eye_pair and not in_eye) or (sun_pair and not in_sun):
+            bad_maps.append("line %d" % ln)
+        if eye_pair and in_eye:
+            eye_maps += 1
+    rep.check("depth-maps-paired-by-target", eye_maps == 1 and not bad_maps,
+              "%d eye map(s) in installEye; mispaired or misplaced C3D_DepthMap: %s (the eyes "
+              "take kDepthMap* with GEQUAL, the sun map kShadowDepthMap* with LEQUAL)"
+              % (eye_maps, "none" if not bad_maps else "; ".join(bad_maps)))
+
     # THE BLEND AND ALPHA-TEST STATE, SAME HAZARD, SAME SHAPE (review-3 F3).
     # Batch 83 put a per-pass blend cache and a frame-wide alpha test beside the
     # depth cache, and the depth cache already had this check for exactly the
@@ -3415,6 +3449,16 @@ ARMS = [
     ("present-replay-restored",
      lambda s: arm_seam_replay(s, "mdk_render_present", "asC3d(rr)"),
      "replay-only-at-frame-end"),
+    ("eye-takes-the-sun-map",
+     lambda s: s.replace("C3D_DepthMap(mdk::pica::kDepthMapIsZBuffer, mdk::pica::kDepthMapScale,",
+                         "C3D_DepthMap(mdk::pica::kDepthMapIsZBuffer, mdk::pica::kShadowDepthMapScale,", 1),
+     "depth-maps-paired-by-target"),
+    ("sun-takes-the-eye-map",
+     lambda s: s.replace("C3D_DepthMap(mdk::pica::kDepthMapIsZBuffer, mdk::pica::kShadowDepthMapScale,\n"
+                         "                 mdk::pica::kShadowDepthMapOffset);",
+                         "C3D_DepthMap(mdk::pica::kDepthMapIsZBuffer, mdk::pica::kDepthMapScale,\n"
+                         "                 mdk::pica::kDepthMapOffset);", 1),
+     "depth-maps-paired-by-target"),
     ("second-depth-writer",
      lambda s: s.replace("    C3D_SetViewport(0, 0, r->targetWidth, r->targetHeight);",
                          "    C3D_DepthTest(true, GPU_LEQUAL, GPU_WRITE_ALL);\n"
