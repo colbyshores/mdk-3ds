@@ -1,5 +1,11 @@
 # MDK HOME banner v3: shipping candidate
 
+**Audio gain (2026-11-29, owner):** the banner voice was too quiet, so
+the CWAV in `mdk_banner_v3.bnr` and the source `../mdk_clip.wav` were
+both gained x1.25 (PCM peak 14621 -> 18276 of 32767, no clipping; the
+CGFX bytes are unchanged, the repack is `make_bnr.py` from the source
+zip and the result parses back byte-exact outside the audio samples).
+
 **Status (2026-11-27): APPROVED.** The owner installed it as test title "R3-a MDK ship" (0xF7A58) on their New 3DS: "fantastic" — faces the camera, no flicker, plays once and holds. This is the banner for MDK. The other candidates (v1, v2, Astra's, round 2, R3-b, R3-c) were deleted on the owner's word; the text below still names them as history. The source audio is `../mdk_clip.wav` (Audacity project `../mdk_clip.aup3`); the zip carries the compiled CWAV.
 
 Original status: this was a candidate and had not yet run on a console. Astra's 4-mesh banner (`../v3 Astra/`) did run on the owner's New 3DS without freezing. That proved the freeze was caused by v2's layout. On the console, Astra's banner showed three new faults:
