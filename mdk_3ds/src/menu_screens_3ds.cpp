@@ -519,6 +519,17 @@ flow::Screen runFrontScreens3ds(FrontScreens3ds* front) {
                 fall->frame(steer, elapsed);
             }
         } else if (screen == flow::Screen::Menu) {
+            // The updater's state transitions land in the log once each:
+            // on hardware this is how a silent check is told from a stuck
+            // one (updater: state N in mdk.log).
+            {
+                static mdk::UpdaterState lastLogged = mdk::UpdaterState::Unavailable;
+                const mdk::UpdaterState nowState = mdk::updaterState();
+                if (nowState != lastLogged) {
+                    mdk::log3dsPrintf("updater: state %d", (int)nowState);
+                    lastLogged = nowState;
+                }
+            }
             // The self-updater's prompt (updater/mdk_updater.h): Y takes
             // an offered update, B cancels a download, A relaunches into
             // an installed one. Its work is all on its own thread.
@@ -659,7 +670,9 @@ flow::Screen runFrontScreens3ds(FrontScreens3ds* front) {
                 {
                     char line[96] = {};
                     const mdk::UpdaterState state = mdk::updaterState();
-                    if (state == mdk::UpdaterState::UpdateAvailable) {
+                    if (state == mdk::UpdaterState::Checking) {
+                        snprintf(line, sizeof(line), "CHECKING FOR UPDATES...");
+                    } else if (state == mdk::UpdaterState::UpdateAvailable) {
                         snprintf(line, sizeof(line), "UPDATE AVAILABLE - PRESS Y TO INSTALL");
                     } else if (state == mdk::UpdaterState::Downloading) {
                         uint64_t done = 0, total = 0;
