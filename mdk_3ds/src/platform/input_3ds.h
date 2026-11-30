@@ -179,7 +179,10 @@ void input3dsStickWalk(int32_t x, int32_t y, Input* input);
 // THE RUN (owner, 2026-11-27). `on` is the toggle; `lastHeld` the previous
 // frame's mask, for the toggle's press edges.
 struct RunState {
-    bool on = false;
+    // Auto-run ON by default (owner, 2026-11-29): most players run Kurt
+    // everywhere, so running is the resting state and the toggle/hold is
+    // how you walk, not how you start running.
+    bool on = true;
     uint32_t lastHeld = 0;
 };
 

@@ -32,6 +32,7 @@
 #include "audio/level_music.h"
 #include "audio/sound_bank.h"
 #include "formats/cmi.h"
+#include "formats/png.h"
 #include "render/render.h"
 #include "render/camera_builder.h"
 #include "game/enhanced_config.h"
@@ -1599,6 +1600,34 @@ int main(int argc, char** argv) {
                         if (hud.load(renderer, sprites, level.dti().palette(),
                                      modsReady ? &modImages : nullptr)) {
                             hudReady = true;
+                            // The run/walk icons (assets/run_icons; the
+                            // PNGs decoded here, ETC1A4 on the 3DS).
+                            {
+                                auto loadIcon = [&data, renderer](const char* name) -> int32_t {
+                                    const std::string candidates[3] = {
+                                        data.dir() + "/../assets/run_icons/" + name,
+                                        std::string("assets/run_icons/") + name,
+                                        data.dir() + "/assets/run_icons/" + name};
+                                    for (const std::string& path : candidates) {
+                                        FILE* file = std::fopen(path.c_str(), "rb");
+                                        if (!file) continue;
+                                        std::vector<uint8_t> bytes;
+                                        uint8_t chunk[8192];
+                                        size_t got = 0;
+                                        while ((got = std::fread(chunk, 1, sizeof(chunk), file)) > 0)
+                                            bytes.insert(bytes.end(), chunk, chunk + got);
+                                        std::fclose(file);
+                                        mdk::formats::Png::Image image;
+                                        if (mdk::formats::Png::decode(bytes.data(), (int32_t)bytes.size(),
+                                                                      &image, nullptr) &&
+                                            image.width == 256 && image.height == 256)
+                                            return mdk_render_create_rgba_texture(
+                                                renderer, image.width, image.height, image.rgba.data());
+                                    }
+                                    return -1;
+                                };
+                                hud.setRunIcons(loadIcon("kurt_walk.png"), loadIcon("kurt_run.png"));
+                            }
                             std::printf("[main] hud: loaded\n");
                         } else {
                             std::printf("[main] hud: FAILED\n");
@@ -3027,6 +3056,8 @@ int main(int argc, char** argv) {
             }
             state.selected = inventory.selected();
             state.superChainGun = inventory.superChainGun();
+            // Kurt's effective run state for the run/walk icon (game/hud_view.h).
+            state.running = input.isDown(mdk::kKeyTurbo);
             // The target's health bar while the chain gun hits it (Viewer.cs:912, GetBar).
             if (runtime) {
                 const mdk::scripts::ScriptRuntime::BarValues bar = runtime->bar();

@@ -65,6 +65,10 @@ struct HudState {
     float bomberCursorX = 0.0f;
     float bomberCursorY = 0.0f;
     int32_t bomberBombs = 0;
+    // Kurt's effective run state this frame (the auto-run toggle XOR the
+    // run/walk hold on the 3DS, turbo held on the desktop): the run/walk
+    // icon in the lower left shows it (owner, 2026-11-29).
+    bool running = false;
     // C# HudState.TimeLeft (upstream 235b1792): the town's time left, 0-1
     // (ScriptRuntime::townTimeLeft); the ring around the health empties by it.
     float timeLeft = 1.0f;
@@ -110,6 +114,17 @@ public:
     // The fonts the messages draw in (FONTBIG, FONTSML of MDKFONT.FTI in SYS_PAL,
     // the C# HudView's pair), BORROWED: the 3DS shares its menu's. Without them
     // (or before they are ready) the messages are kept but not drawn.
+    // The run/walk icons (assets/run_icons; frontends make them: ETC1A4 on
+    // the 3DS, a decoded PNG on the desktop). Either may be -1: no icon.
+    void setRunIcons(int32_t walkTexture, int32_t runTexture) {
+        walkIcon_.texture = walkTexture;
+        runIcon_.texture = runTexture;
+        walkIcon_.w = walkIcon_.h = kRunIconSize;
+        runIcon_.w = runIcon_.h = kRunIconSize;
+        walkIcon_.palette = -2;   // a colour picture: no palette
+        runIcon_.palette = -2;
+    }
+
     void setFonts(const FontView* big, const FontView* small) {
         big_ = big;
         small_ = small;
@@ -164,6 +179,11 @@ private:
     // images enter() made again are drawn through it); -1 before the first.
     const formats::Palette* arenaColours_ = nullptr;
     int32_t arenaPalette_ = -1;
+    // The run/walk icons and their drawn size on the canvas (above the
+    // inventory, in the lower left; owner, 2026-11-29).
+    static constexpr float kRunIconSize = 64.0f;
+    Image walkIcon_;
+    Image runIcon_;
     Image panel_;
     Image skull_;
     Image digits_;

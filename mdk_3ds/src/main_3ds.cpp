@@ -779,6 +779,24 @@ int main(int argc, char** argv) {
                 if (hud.load(renderer, sprites, level.dti().palette(),
                              hdSource.pack ? &hdPack : nullptr)) {
                     hudReady = true;
+                    // The run/walk icons (assets/run_icons, ETC1A4 in
+                    // RomFS icons/; stage_romfs.sh converts them).
+                    {
+                        std::vector<uint8_t> walkBytes;
+                        std::vector<uint8_t> runBytes;
+                        const int32_t walkTex =
+                            data.read("icons/kurt_walk.t3x", &walkBytes)
+                                ? mdk_render_create_compressed_texture(
+                                      renderer, 256, 256, walkBytes.data(), (int32_t)walkBytes.size())
+                                : -1;
+                        const int32_t runTex =
+                            data.read("icons/kurt_run.t3x", &runBytes)
+                                ? mdk_render_create_compressed_texture(
+                                      renderer, 256, 256, runBytes.data(), (int32_t)runBytes.size())
+                                : -1;
+                        hud.setRunIcons(walkTex, runTex);
+                        mdk::log3dsPrintf("hud: run icons walk=%d run=%d", (int)walkTex, (int)runTex);
+                    }
                     mdk::log3dsPrintf("hud: loaded");
                 } else {
                     mdk::log3dsPrintf("hud: FAILED to decode the HUD sprites");
@@ -3036,6 +3054,8 @@ int main(int argc, char** argv) {
                 }
                 state.selected = inventory.selected();
                 state.superChainGun = inventory.superChainGun();
+                // Kurt's effective run state for the run/walk icon (game/hud_view.h).
+                state.running = input.isDown(mdk::kKeyTurbo);
                 // The target's health bar while the chain gun hits it (Viewer.cs:912, GetBar).
                 if (runtime) {
                     const mdk::scripts::ScriptRuntime::BarValues bar = runtime->bar();

@@ -143,6 +143,16 @@ if [ "${MDK_KURT_ETC1:-1}" != "0" ]; then
         exit 1
     fi
 fi
+# THE RUN/WALK HUD ICONS (owner, 2026-11-29): assets/run_icons/*.png
+# converted to ETC1A4 under icons/ (run_icons_convert.py). A failed
+# conversion stops the build, as any converter here does; without a
+# .t3x the HUD simply draws no run icon.
+if ! python3 "$HERE/run_icons_convert.py" "$OUT/icons" >&2; then
+    echo "stage_romfs: ERROR: run_icons_convert.py failed (see above)." >&2
+    exit 1
+fi
+echo "stage_romfs:   icons (run/walk, ETC1A4)"
+
 if [ -f "$KURT_ETC1_DIR/kurt.pak" ]; then
     mkdir -p "$OUT/kurt"
     ln "$KURT_ETC1_DIR/kurt.pak" "$OUT/kurt/kurt.pak" 2>/dev/null ||

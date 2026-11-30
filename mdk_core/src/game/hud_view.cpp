@@ -42,6 +42,9 @@ const float kSelectionY = 304.0f;
 const float kSelectionW = 47.0f;
 const float kSelectionH = 47.0f;
 const float kCountRise = 12.0f;
+// The run/walk icon's bottom edge: above the selection box's top (304),
+// so the icon never covers an inventory slot.
+const float kRunIconBottom = kCanvasHeight - 296.0f;
 const float kFlashMax = 255.0f;
 const float kHurtAlpha = 0.4f;
 // The arena's colours in the palette (C# Arena.PaletteColors at 64).
@@ -424,6 +427,16 @@ void HudView::draw(MdkRenderer renderer, const HudState& state) {
     drawInventory(state);
     drawBar(state.barHealth, state.barMax);
 
+    // The run/walk icon (owner, 2026-11-29): Kurt's effective run state in
+    // the lower left, above the inventory slots, so it covers nothing.
+    {
+        const Image& runWalk = state.running ? runIcon_ : walkIcon_;
+        if (runWalk.texture >= 0) {
+            drawImage(runWalk, 8.0f, kCanvasHeight - runWalk.h - kRunIconBottom,
+                      Colour{1.0f, 1.0f, 1.0f, 1.0f});
+        }
+    }
+
     // The messages, over the rest (the C# Draw's last call).
     if (big_ != nullptr && small_ != nullptr && big_->ready() && small_->ready()) {
         messages_.draw(renderer_, *big_, *small_, canvasWidth);
@@ -509,7 +522,7 @@ void HudView::drawImage(const Image& image, float x, float y, const Colour& tint
     q.u3 = 0.0f; q.v3 = 1.0f;
     q.colour = tint;
     q.texture = image.texture;
-    q.palette = image.palette >= 0 ? image.palette : palette_;
+    q.palette = image.palette == -2 ? -1 : (image.palette >= 0 ? image.palette : palette_);
     mdk_render_canvas_quad(renderer_, &q);
 }
 

@@ -478,7 +478,8 @@ void testTheBindingsThroughTheMapping() {
 }
 
 // ---------------------------------------------------------------------------
-// 6. THE RUN CONTROLS (owner 2026-11-27).
+// 6. THE RUN CONTROLS (owner 2026-11-27; default flipped to ON by the
+// owner 2026-11-29: auto-run is the resting state).
 // ---------------------------------------------------------------------------
 
 // One played frame through the mapping and the run: the game's Input.
@@ -494,43 +495,43 @@ Input runFrame(uint32_t held, RunState* run, bool playing = true,
 // SELECT are the same toggle.
 void testTheRunToggle() {
     RunState run;
-    expect("the run starts off: Kurt jogs", runFrame(0, &run).down[kKeyTurbo] ? 1 : 0, 0);
-    expect("ZL pressed: run on", runFrame(kHidZL, &run).down[kKeyTurbo] ? 1 : 0, 1);
-    expect("ZL still held: still on, not flipped back",
-           runFrame(kHidZL, &run).down[kKeyTurbo] ? 1 : 0, 1);
-    expect("ZL released: the toggle stays on", runFrame(0, &run).down[kKeyTurbo] ? 1 : 0, 1);
-    expect("SELECT pressed: run off (the Old 3DS's toggle)",
-           runFrame(kHidSelect, &run).down[kKeyTurbo] ? 1 : 0, 0);
-    expect("released: stays off", runFrame(0, &run).down[kKeyTurbo] ? 1 : 0, 0);
-    expect("SELECT again: on", runFrame(kHidSelect, &run).down[kKeyTurbo] ? 1 : 0, 1);
+    expect("the run starts on: Kurt runs (auto-run default)", runFrame(0, &run).down[kKeyTurbo] ? 1 : 0, 1);
+    expect("ZL pressed: run off", runFrame(kHidZL, &run).down[kKeyTurbo] ? 1 : 0, 0);
+    expect("ZL still held: still off, not flipped back",
+           runFrame(kHidZL, &run).down[kKeyTurbo] ? 1 : 0, 0);
+    expect("ZL released: the toggle stays off", runFrame(0, &run).down[kKeyTurbo] ? 1 : 0, 0);
+    expect("SELECT pressed: run on (the Old 3DS's toggle)",
+           runFrame(kHidSelect, &run).down[kKeyTurbo] ? 1 : 0, 1);
+    expect("released: stays on", runFrame(0, &run).down[kKeyTurbo] ? 1 : 0, 1);
+    expect("SELECT again: off", runFrame(kHidSelect, &run).down[kKeyTurbo] ? 1 : 0, 0);
     // ZL pressed while SELECT is still held is a new press of the toggle.
-    expect("ZL joins a held SELECT: a press, off",
-           runFrame(kHidSelect | kHidZL, &run).down[kKeyTurbo] ? 1 : 0, 0);
+    expect("ZL joins a held SELECT: a press, on",
+           runFrame(kHidSelect | kHidZL, &run).down[kKeyTurbo] ? 1 : 0, 1);
     runFrame(0, &run);
 
     // Not playing (the menu, the strike): a press flips nothing, and the button
     // still held when play resumes is not a new press.
     RunState paused;
     runFrame(kHidSelect, &paused, false);
-    expect("a press in the menu does not flip the run", paused.on ? 1 : 0, 0);
+    expect("a press in the menu does not flip the run", paused.on ? 1 : 0, 1);
     runFrame(kHidSelect, &paused, true);
-    expect("and the same press held into play is no new press", paused.on ? 1 : 0, 0);
+    expect("and the same press held into play is no new press", paused.on ? 1 : 0, 1);
     runFrame(0, &paused, true);
     runFrame(kHidSelect, &paused, true);
-    expect("a fresh press in play flips it", paused.on ? 1 : 0, 1);
+    expect("a fresh press in play flips it", paused.on ? 1 : 0, 0);
 }
 
 // ZR held inverts the toggle, both ways; released, the toggle again.
 void testTheRunButton() {
-    RunState run;
-    expect("toggle off, ZR held: Kurt runs", runFrame(kHidZR, &run).down[kKeyTurbo] ? 1 : 0, 1);
-    expect("toggle off, ZR released: he jogs", runFrame(0, &run).down[kKeyTurbo] ? 1 : 0, 0);
-    runFrame(kHidZL, &run);   // toggle on
+    RunState run;   // the toggle starts ON (auto-run default)
+    expect("toggle on, ZR held: Kurt jogs", runFrame(kHidZR, &run).down[kKeyTurbo] ? 1 : 0, 0);
+    expect("toggle on, ZR released: he runs", runFrame(0, &run).down[kKeyTurbo] ? 1 : 0, 1);
+    runFrame(kHidZL, &run);   // toggle off
     runFrame(0, &run);
-    expect("toggle on, nothing held: he runs", runFrame(0, &run).down[kKeyTurbo] ? 1 : 0, 1);
-    expect("toggle on, ZR held: he jogs", runFrame(kHidZR, &run).down[kKeyTurbo] ? 1 : 0, 0);
-    expect("toggle on, ZR released: he runs again", runFrame(0, &run).down[kKeyTurbo] ? 1 : 0, 1);
-    expect("ZR never flips the toggle", run.on ? 1 : 0, 1);
+    expect("toggle off, nothing held: he jogs", runFrame(0, &run).down[kKeyTurbo] ? 1 : 0, 0);
+    expect("toggle off, ZR held: he runs", runFrame(kHidZR, &run).down[kKeyTurbo] ? 1 : 0, 1);
+    expect("toggle off, ZR released: he jogs again", runFrame(0, &run).down[kKeyTurbo] ? 1 : 0, 0);
+    expect("ZR never flips the toggle", run.on ? 1 : 0, 0);
     // ZR is not fire any more: fire stays on R.
     expect("ZR does not fire", runFrame(kHidZR, &run).down[kKeyFire] ? 1 : 0, 0);
     expect("R fires", runFrame(kHidR, &run).down[kKeyFire] ? 1 : 0, 1);
@@ -538,6 +539,7 @@ void testTheRunButton() {
     ControlBindings b = defaultControlBindings();
     b.buttons[kKeyTurbo] = kHidL;
     RunState plain;
+    plain.on = false;   // isolate the button from the (default-on) toggle
     expect("turbo's own button holds the run", runFrame(kHidL, &plain, true, b).down[kKeyTurbo]
                                                    ? 1 : 0, 1);
 }
