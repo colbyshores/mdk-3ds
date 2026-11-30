@@ -277,6 +277,11 @@ bool FallView::load(MdkRenderer renderer, const formats::Bni& bni, const formats
         hazeTexture_ = mdk_render_create_rgba_texture(renderer, hazeWidth_, hazeHeight_, hazeRgba_.data());
     }
 
+    if (options_.funnel) {
+        // The funnel: 24 segments x 3 rings of quads (queueFunnel).
+        funnelMesh_ = mdk_render_create_dynamic_mesh(renderer, 24 * 3 * 6);
+        funnel_.reserve(24 * 3 * 6);
+    }
     backMesh_ = mdk_render_create_dynamic_mesh(renderer, kBackQuads * kQuadVertices);
     back_.reserve((size_t)(kBackQuads * kQuadVertices));
     backDraws_.reserve((size_t)kBackQuads);
@@ -349,6 +354,9 @@ void FallView::draw(MdkRenderer renderer, const FallSim& sim) {
         }
     }
 
+    if (options_.funnel && !sim.inIntro()) {
+        queueFunnel(sim, camera);
+    }
     queueModels(renderer, sim);
     if (!options_.lean) {
         queueRadar(renderer, sim);
@@ -357,7 +365,7 @@ void FallView::draw(MdkRenderer renderer, const FallSim& sim) {
 
     mdk_render_canvas_begin(renderer);
     if (options_.lean) {
-        if (!sim.inIntro()) {
+        if (!sim.inIntro() && !options_.funnel) {
             canvasHaze(renderer, sim, width);
         }
         canvasRadar(renderer, sim, width);
@@ -863,7 +871,7 @@ void FallView::queueTrails(MdkRenderer renderer, const FallSim& sim) {
 
 // ---- The lean way's canvas parts ----
 
-void FallView::canvasHaze(MdkRenderer renderer, const FallSim& sim, float width) {
+void FallView::updateHazeTexture(const FallSim& sim) {
     const int32_t frame = sim.hazeFrame();
     const int32_t level = sim.wind() >> FallSim::kWindShift;
     if (hazeTexture_ < 0 || frame < 0 || frame >= (int32_t)hazeOffsets_.size()) {
@@ -887,9 +895,24 @@ void FallView::canvasHaze(MdkRenderer renderer, const FallSim& sim, float width)
             texel[2] = 0xFF;
             texel[3] = b <= kHazeLevels ? alphas[b] : 0;
         }
-        mdk_render_update_texture(renderer, hazeTexture_, hazeWidth_, hazeHeight_, hazeRgba_.data());
+        mdk_render_update_texture(renderer_, hazeTexture_, hazeWidth_, hazeHeight_, hazeRgba_.data());
         hazeShownFrame_ = frame;
         hazeShownLevel_ = level;
+    }
+}
+
+void FallView::canvasHaze(MdkRenderer renderer, const FallSim& sim, float width) {
+    const int32_t frame = sim.hazeFrame();
+    if (hazeTexture_ < 0 || frame < 0 || frame >= (int32_t)hazeOffsets_.size()) {
+        return;
+    }
+    updateHazeTexture(sim);
+    {
+        const int32_t level = sim.wind() >> FallSim::kWindShift;
+        bool any = false;
+        for (int32_t b = 1; b <= kHazeLevels; b++) {
+            any = any || hazeAlpha(level, b) > 0.0f;
+        }
         if (!any) {
             return;
         }
@@ -941,6 +964,72 @@ void FallView::canvasPolygon(MdkRenderer renderer, const Vec3f* points, int32_t 
     q.y3 = y[count - 1];
     q.colour = colour;
     mdk_render_canvas_quad(renderer, &q);
+}
+
+
+// The funnel (FallViewOptions::funnel): an open cone around the fall,
+// widening away from the camera (down -z), textured with the lean haze
+// image so the wind streaks are the air. The funnel itself stays
+// invisible -- Blended, depth-tested but never depth-writing, drawn
+// before the models -- and it TURNS: the ring angle advances with the
+// sim's time, clockwise seen by the camera looking down (the screen's
+// clockwise is the world's -angle here), so the air appears to revolve
+// around Kurt as he falls. Each quad owns its vertices, so the seam
+// (u 1 -> 0) is one ordinary quad boundary and never tears.
+void FallView::queueFunnel(const FallSim& sim, const formats::Vec3f& camera) {
+    updateHazeTexture(sim);
+    if (funnelMesh_ < 0 || hazeTexture_ < 0) {
+        return;
+    }
+    static const int32_t kSegments = 24;
+    static const int32_t kRings = 3;
+    static const float kDepths[kRings + 1] = {140.0f, 520.0f, 980.0f, 1500.0f};
+    static const float kRadii[kRings + 1] = {230.0f, 420.0f, 640.0f, 900.0f};
+    // One revolution in ~20 s (0.05 rev/s), clockwise from the camera.
+    const float turn = -sim.time() * 0.31415927f; // 2*pi*0.05, negative = clockwise looking down
+    funnel_.clear();
+    for (int32_t ring = 0; ring < kRings; ring++) {
+        for (int32_t seg = 0; seg < kSegments; seg++) {
+            const float a0 = turn + (float)seg / (float)kSegments * 6.28318531f;
+            const float a1 = turn + (float)(seg + 1) / (float)kSegments * 6.28318531f;
+            const float u0 = (float)seg / (float)kSegments;
+            const float u1 = (float)(seg + 1) / (float)kSegments;
+            const float v0 = (float)ring / (float)kRings;
+            const float v1 = (float)(ring + 1) / (float)kRings;
+            // Alpha fades along the funnel (near end in, far end out),
+            // so neither rim reads as a hard ring against the world.
+            static const uint32_t kRingAlpha[kRings + 1] = {0u, 170u, 120u, 36u};
+            const uint32_t col0 = 0x00FFFFFFu | (kRingAlpha[ring] << 24);
+            const uint32_t col1 = 0x00FFFFFFu | (kRingAlpha[ring + 1] << 24);
+            const float c0 = fastCos(a0), s0 = fastSin(a0);
+            const float c1 = fastCos(a1), s1 = fastSin(a1);
+            const Vec3 p00{camera.x + kRadii[ring] * c0, camera.y + kRadii[ring] * s0, camera.z - kDepths[ring]};
+            const Vec3 p10{camera.x + kRadii[ring] * c1, camera.y + kRadii[ring] * s1, camera.z - kDepths[ring]};
+            const Vec3 p11{camera.x + kRadii[ring + 1] * c1, camera.y + kRadii[ring + 1] * s1, camera.z - kDepths[ring + 1]};
+            const Vec3 p01{camera.x + kRadii[ring + 1] * c0, camera.y + kRadii[ring + 1] * s0, camera.z - kDepths[ring + 1]};
+            const Vertex quad[6] = {{p00, Vec2{u0, v0}, col0}, {p10, Vec2{u1, v0}, col0},
+                                    {p11, Vec2{u1, v1}, col1}, {p00, Vec2{u0, v0}, col0},
+                                    {p11, Vec2{u1, v1}, col1}, {p01, Vec2{u0, v1}, col1}};
+            for (int k = 0; k < 6; k++) {
+                funnel_.push_back(quad[k]);
+            }
+        }
+    }
+    mdk_render_update_mesh(renderer_, funnelMesh_, funnel_.data(), (int32_t)funnel_.size());
+    MeshDraw draw;
+    draw.mesh = funnelMesh_;
+    draw.first_vertex = 0;
+    draw.vertex_count = (int32_t)funnel_.size();
+    Material material;
+    material.texture = hazeTexture_;
+    material.palette = -1;
+    material.pass = Pass::Blended;   // blended draws are never culled on
+                                     // either backend, so the funnel is
+                                     // seen from inside with no facing
+                                     // to get wrong, and writes no depth
+    draw.material = material;
+    memcpy(draw.world, Mat4::identity().m, sizeof(draw.world));
+    mdk_render_draw_mesh(renderer_, &draw);
 }
 
 void FallView::canvasRadar(MdkRenderer renderer, const FallSim& sim, float width) {
