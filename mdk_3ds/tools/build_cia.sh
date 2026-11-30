@@ -103,8 +103,11 @@ if grep -q "@ROMFS_DIR@" "$TMP_RSF"; then
     exit 2
 fi
 
-echo "build_cia: $MAKEROM -f cia -o $OUT"
+# The release's title version (owner, 2026-11-30): 1.0. Bump on release.
+CIA_VERSION="1024"  # packed title version 1.0.0 (major<<10)
+echo "build_cia: $MAKEROM -f cia -o $OUT (version $CIA_VERSION)"
 "$MAKEROM" -f cia -o "$OUT" \
+    -ver "$CIA_VERSION" \
     -rsf "$TMP_RSF" \
     -elf "$ELF" \
     -icon "$SMDH" \

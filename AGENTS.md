@@ -496,9 +496,9 @@ identity block:
 
 | Field | Makefile var | Value |
 |---|---|---|
-| short | `APP_TITLE` | `MDK` |
-| long (shown on hover) | `APP_DESCRIPTION` | `Metal Dungeon` |
-| publisher | `APP_AUTHOR` | `Shiny Entertainment` (a placeholder to be confirmed by the user) |
+| short | `APP_TITLE` | `Murder Death Kill` (the game's full name; the icon still says MDK) |
+| long (shown on hover) | `APP_DESCRIPTION` | `On a good day, only 2.5 million people will die.` (the game's line, set by the owner 2026-11-30) |
+| publisher | `APP_AUTHOR` | `killprocess` (the owner's online handle, confirmed by the owner 2026-11-30) |
 
 This is enforced, not assumed. `tools/runner/gates_smdh.py` reads each field
 from the Makefile and re-reads the SMDH out of the BUILT `.cia` and fails if

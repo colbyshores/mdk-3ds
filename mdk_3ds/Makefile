@@ -269,9 +269,9 @@ $(TARGET).3dsx: $(TARGET).elf $(CIA_SMDH) $(CIA_ROMFS)
 # tools/runner/gates_smdh.py re-reads the SMDH out of the BUILT .cia and fails
 # if any populated language slot disagrees.
 #---------------------------------------------------------------------------------
-APP_TITLE        := MDK
-APP_DESCRIPTION  := Metal Dungeon
-APP_AUTHOR       := Shiny Entertainment
+APP_TITLE        := Murder Death Kill
+APP_DESCRIPTION  := On a good day, only 2.5 million people will die.
+APP_AUTHOR       := killprocess
 # UniqueId is the title's identity to the console: change it and an install
 # becomes a SECOND, separate title rather than an update of the first (the old
 # one keeps its save data and stays on the menu). 0xF7A4D is in the homebrew
