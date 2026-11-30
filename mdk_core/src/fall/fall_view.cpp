@@ -985,17 +985,29 @@ void FallView::queueFunnel(const FallSim& sim, const formats::Vec3f& camera) {
     static const int32_t kRings = 3;
     static const float kDepths[kRings + 1] = {140.0f, 520.0f, 980.0f, 1500.0f};
     static const float kRadii[kRings + 1] = {230.0f, 420.0f, 640.0f, 900.0f};
-    // One revolution in ~20 s (0.05 rev/s), clockwise from the camera.
+    // One revolution in ~20 s (0.05 rev/s), clockwise from the camera,
+    // and the texture flows INWARD, toward the far middle circle:
+    // v advances with time and is mirrored back, so the streaks run
+    // down the funnel and fold at its end instead of tearing.
     const float turn = -sim.time() * 0.31415927f; // 2*pi*0.05, negative = clockwise looking down
+    const float flow = sim.time() * 0.11f;
+    // Mirrored wrap: the coordinate runs 0..1..0 over the span, so the
+    // two ends meet at the same texture edge and there is no seam --
+    // the original haze image is not horizontally tileable.
+    const auto mirror = [](float v) {
+        float m = v - 2.0f * (float)(int32_t)(v * 0.5f);
+        if (m < 0.0f) m += 2.0f;
+        return m <= 1.0f ? m : 2.0f - m;
+    };
     funnel_.clear();
     for (int32_t ring = 0; ring < kRings; ring++) {
         for (int32_t seg = 0; seg < kSegments; seg++) {
             const float a0 = turn + (float)seg / (float)kSegments * 6.28318531f;
             const float a1 = turn + (float)(seg + 1) / (float)kSegments * 6.28318531f;
-            const float u0 = (float)seg / (float)kSegments;
-            const float u1 = (float)(seg + 1) / (float)kSegments;
-            const float v0 = (float)ring / (float)kRings;
-            const float v1 = (float)(ring + 1) / (float)kRings;
+            const float u0 = mirror((float)seg / (float)kSegments * 2.0f);
+            const float u1 = mirror((float)(seg + 1) / (float)kSegments * 2.0f);
+            const float v0 = mirror((float)ring / (float)kRings + flow);
+            const float v1 = mirror((float)(ring + 1) / (float)kRings + flow);
             // Alpha fades along the funnel (near end in, far end out),
             // so neither rim reads as a hard ring against the world.
             static const uint32_t kRingAlpha[kRings + 1] = {0u, 170u, 120u, 36u};
