@@ -42,9 +42,6 @@ const float kSelectionY = 304.0f;
 const float kSelectionW = 47.0f;
 const float kSelectionH = 47.0f;
 const float kCountRise = 12.0f;
-// The run/walk icon's bottom edge: above the selection box's top (304),
-// so the icon never covers an inventory slot.
-const float kRunIconBottom = kCanvasHeight - 296.0f;
 const float kFlashMax = 255.0f;
 const float kHurtAlpha = 0.4f;
 // The arena's colours in the palette (C# Arena.PaletteColors at 64).
@@ -424,18 +421,9 @@ void HudView::draw(MdkRenderer renderer, const HudState& state) {
         drawNumber(state.health, centreX, numberY);
     }
 
+    drawRunBadge(state);
     drawInventory(state);
     drawBar(state.barHealth, state.barMax);
-
-    // The run/walk icon (owner, 2026-11-29): Kurt's effective run state in
-    // the lower left, above the inventory slots, so it covers nothing.
-    {
-        const Image& runWalk = state.running ? runIcon_ : walkIcon_;
-        if (runWalk.texture >= 0) {
-            drawImage(runWalk, 8.0f, kCanvasHeight - runWalk.h - kRunIconBottom,
-                      Colour{1.0f, 1.0f, 1.0f, 1.0f});
-        }
-    }
 
     // The messages, over the rest (the C# Draw's last call).
     if (big_ != nullptr && small_ != nullptr && big_->ready() && small_->ready()) {
@@ -564,10 +552,31 @@ void HudView::drawNumber(int32_t value, float centreX, float y) {
     }
 }
 
+// The run/walk badge (owner, 2026-11-29): a permanent STATUS cell in
+// the lower left, styled like a slot but not one -- it is not an item,
+// is never used, counted or selected, and the inventory's scope (its
+// slots, selection and counts) never sees it. drawInventory only
+// reserves its layout width. Without an icon texture there is no
+// badge and the inventory keeps its legacy layout.
+void HudView::drawRunBadge(const HudState& state) {
+    const Image& runWalk = state.running ? runIcon_ : walkIcon_;
+    if (runWalk.texture < 0) {
+        return;
+    }
+    frameRect(kSelectionX, kSelectionY, kSelectionW, kSelectionH,
+              Colour{0.75f, 0.75f, 0.75f, 1.0f});
+    drawImage(runWalk, kSelectionX + (kSelectionW - runWalk.w) * 0.5f,
+              kSelectionY + (kSelectionH - runWalk.h) * 0.5f,
+              Colour{1.0f, 1.0f, 1.0f, 1.0f});
+}
+
 void HudView::drawInventory(const HudState& state) {
+    // Layout reserve for the status badge (drawRunBadge), not a slot:
+    // the items start one slot-step right when the badge is present.
+    const float shift = (walkIcon_.texture >= 0 || runIcon_.texture >= 0) ? kSlotStep : 0.0f;
     if (state.selected < state.slotCount &&
         state.slots[state.selected].first != kSuperChainGun) {
-        const float bx = kSelectionX + (float)state.selected * kSlotStep;
+        const float bx = kSelectionX + shift + (float)state.selected * kSlotStep;
         fillRect(bx + 1.0f, kSelectionY + 1.0f, kSelectionW - 2.0f, kSelectionH - 2.0f,
                  Colour{0.0f, 0.0f, 0.0f, 0.5f});
         frameRect(bx, kSelectionY, kSelectionW, kSelectionH,
@@ -582,7 +591,7 @@ void HudView::drawInventory(const HudState& state) {
             continue;
         }
         const Image& icon = icons_[frame];
-        const float anchorX = kIconAnchorX + (float)i * kSlotStep;
+        const float anchorX = kIconAnchorX + shift + (float)i * kSlotStep;
         const float anchorY = kIconAnchorY;
         drawImage(icon, anchorX - (float)icon.hotspotX, anchorY - (float)icon.hotspotY,
                   Colour{1.0f, 1.0f, 1.0f, 1.0f});

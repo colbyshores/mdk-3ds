@@ -164,6 +164,7 @@ private:
     void uploadTimer();
     void drawImage(const Image& image, float x, float y, const Colour& tint);
     void drawNumber(int32_t value, float centreX, float y);
+    void drawRunBadge(const HudState& state);
     void drawInventory(const HudState& state);
     void drawBar(int32_t health, int32_t max);
     void fillRect(float x, float y, float w, float h, const Colour& colour);
@@ -179,9 +180,9 @@ private:
     // images enter() made again are drawn through it); -1 before the first.
     const formats::Palette* arenaColours_ = nullptr;
     int32_t arenaPalette_ = -1;
-    // The run/walk icons and their drawn size on the canvas (above the
-    // inventory, in the lower left; owner, 2026-11-29).
-    static constexpr float kRunIconSize = 64.0f;
+    // The run/walk icons and their drawn size on the canvas: the status
+    // badge's cell (owner, 2026-11-29), inside its 47x47 frame.
+    static constexpr float kRunIconSize = 43.0f;
     Image walkIcon_;
     Image runIcon_;
     Image panel_;
