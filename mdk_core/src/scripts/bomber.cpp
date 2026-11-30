@@ -179,13 +179,32 @@ void Bomber::update(const Input& input, float delta) {
     passDamage();
 }
 
-void Bomber::moveCursor(const Input& input, float delta) {
-    // C# Bomber.MoveCursor (Bomber.cs:111-128).
-    const float ticks = delta * kTicks;
+namespace {
+// The larger-magnitude of a digital axis (-1/0/1) and the analogue
+// stick's: a held button is full axis, a gentle stick push is less.
+float dominantAxis(float digital, float analog) {
+    // The stick wins a tie: it is the deliberate, current direction,
+    // where the key may just still be held.
+    return fabsf(analog) >= fabsf(digital) ? analog : digital;
+}
+} // namespace
+
+void Bomber::cursorAxes(const Input& input, float* axisX, float* axisY) {
     const float turn = keyAxis(input, kKeyTurnRight, kKeyTurnLeft);
     const float strafe = keyAxis(input, kKeyStrafeRight, kKeyStrafeLeft);
-    const float axisX = fabsf(turn) >= fabsf(strafe) ? turn : strafe;
-    const float axisY = keyAxis(input, kKeyBack, kKeyForward);
+    const float digitalX = fabsf(turn) >= fabsf(strafe) ? turn : strafe;
+    // The stick's y is UP; the cursor's y is down, and forward (cursor
+    // up) is the digital axis's -1, so the stick enters negated.
+    *axisX = dominantAxis(digitalX, input.stickX);
+    *axisY = dominantAxis(keyAxis(input, kKeyBack, kKeyForward), -input.stickY);
+}
+
+void Bomber::moveCursor(const Input& input, float delta) {
+    // C# Bomber.MoveCursor (Bomber.cs:111-128), plus the stick (above).
+    const float ticks = delta * kTicks;
+    float axisX = 0.0f;
+    float axisY = 0.0f;
+    cursorAxes(input, &axisX, &axisY);
     speedX_ = cursorStep(speedX_, axisX, ticks);
     speedY_ = cursorStep(speedY_, axisY, ticks);
 

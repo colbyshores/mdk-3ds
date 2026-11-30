@@ -69,6 +69,7 @@
 #include "kurt_cover_tests.h"
 #include "mve_audio_tests.h"
 #include "pica_matrix_tests.h"
+#include "bomber_cursor_tests.h"
 #include "scripts/debris.h"
 #include "scripts/script_runtime.h"
 #include "sprite_tests.h"
@@ -8563,6 +8564,9 @@ int main(int argc, char** argv) {
     // argument as the archive guards above: the 3DS cannot be run here, so this
     // suite is the ONLY thing that checks any of it, and it must not be able to
     // skip on a machine with no game data.
+    const int bomberFailures = mdk::test::runBomberCursorTests();
+    failures += bomberFailures;
+    if (bomberFailures == 0) { printf("PASS BomberCursor\n"); }
     const int picaFailures = mdk::test::runPicaMatrixTests();
     failures += picaFailures;
     if (picaFailures == 0) {

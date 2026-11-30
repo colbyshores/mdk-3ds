@@ -175,6 +175,7 @@ SOURCES_VM := \
 	kurt_stream_tests.cpp \
 	system_numerics_tests.cpp \
 	pica_matrix_tests.cpp \
+	bomber_cursor_tests.cpp \
 	input_3ds_tests.cpp \
 	heap_split_tests.cpp \
 	hd_window_tests.cpp \

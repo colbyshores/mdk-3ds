@@ -93,6 +93,15 @@ public:
     float refill() const { return refill_; }
     bool fireHeld() const { return fireHeld_; }
 
+    // The cursor's two axes from one frame's input: the digital keys
+    // (turn/strafe for x, forward/back for y) and the left analogue
+    // stick (Input::stickX/stickY), each source keeping its own
+    // magnitude and the larger winning. Buttons are unchanged
+    // (a held key is axis 1); the stick's magnitude is its
+    // sensitivity, and cursorStep below already scales both the
+    // acceleration and the speed limit by |axis| (owner, 2026-11-29).
+    static void cursorAxes(const Input& input, float* axisX, float* axisY);
+
     // C# Bomber.CursorStep (Bomber.cs:132): a cursor speed after a step --
     // accelerating with the key (0x4688d0: the other way starts over), else braking.
     static float cursorStep(float speed, float axis, float ticks);

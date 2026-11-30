@@ -51,6 +51,14 @@ enum Key {
 // The latched input state the game reads each frame.
 struct Input {
     bool down[kKeyCount] = {false};
+    // The LEFT analogue stick, normalised (owner, 2026-11-29): x right,
+    // y UP, each in [-1, 1], dead-zone rescaled so 0 is the dead-zone
+    // edge and 1 is full tilt. Filled by the platform (the 3DS circle
+    // pad in platform/input_3ds.cpp; 0 where a frontend has no stick —
+    // the desktop's analogue for the same consumers is the mouse).
+    // Magnitude is sensitivity: a hard press is a bigger axis.
+    float stickX = 0.0f;
+    float stickY = 0.0f;
     float mouseX = 0.0f;   // accumulated relative motion, raw counts
     float mouseY = 0.0f;
     // The C# Input.Wheel: wheel notches since the last game step (positive away from

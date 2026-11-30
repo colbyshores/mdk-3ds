@@ -112,6 +112,27 @@ void input3dsStickWalk(int32_t x, int32_t y, Input* input) {
     }
 }
 
+namespace {
+// The left stick (the circle pad, whatever it walks or looks with this
+// frame) as Input's normalised analogue: dead-zone rescaled, so the
+// value is 0 at kWalkDeadZone and 1 at full tilt, direction kept.
+// Magnitude is sensitivity for analogue consumers (the bomber cursor).
+void leftStick(const HidFrame& frame, Input* input) {
+    const float nx = (float)frame.padX / kPadReach;
+    const float ny = (float)frame.padY / kPadReach;
+    const float length = sqrtf(nx * nx + ny * ny);
+    if (!(length >= kWalkDeadZone) || length == 0.0f) {
+        input->stickX = 0.0f;
+        input->stickY = 0.0f;
+        return;
+    }
+    const float tilt = length > 1.0f ? 1.0f : length;
+    const float strength = (tilt - kWalkDeadZone) / (1.0f - kWalkDeadZone);
+    input->stickX = nx / length * strength;
+    input->stickY = ny / length * strength;
+}
+} // namespace
+
 void input3dsRun(uint32_t held, const ControlBindings& bindings, bool playing, RunState* run,
                  Input* input) {
     if (run == nullptr || input == nullptr) {
@@ -146,6 +167,8 @@ void input3dsApply(const HidFrame& frame, float seconds, const ControlBindings& 
     for (int key = 0; key < kKeyCount; key++) {
         input->down[key] = (held & bindings.buttons[key]) != 0;
     }
+
+    leftStick(frame, input);
 
     // ---- the sticks: which walks and which looks ------------------------------
     // The Old 3DS has the circle pad alone, and it looks. The New 3DS's C-Stick
