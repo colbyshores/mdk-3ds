@@ -93,14 +93,6 @@ CPPFILES := $(filter-out $(EXCLUDE_SRC),$(ALL_SRC))
 # installed (pacman -S 3ds-curl 3ds-mbedtls). Without them the game builds
 # and runs with no updater, byte for byte as before.
 CPPFILES += updater_3ds.cpp
-UPDATER_PORTLIBS := $(wildcard $(PORTLIBS)/lib/libcurl.a) $(wildcard $(PORTLIBS)/lib/libmbedtls.a)
-ifneq ($(words $(UPDATER_PORTLIBS)),0)
-ifneq ($(wildcard $(PORTLIBS)/lib/libcurl.a),)
-ifneq ($(wildcard $(PORTLIBS)/lib/libmbedtls.a),)
-DEFINES += -DTHREEDS_UPDATER
-endif
-endif
-endif
 OFILES   := $(addprefix $(BUILD)/,$(CPPFILES:.cpp=.o))
 
 # Let make find the sources across the src/ subtree.
@@ -135,6 +127,15 @@ ifeq ($(DEBUG),1)
 DEFINES += -D__3DS_DEBUG__
 endif
 
+# The self-updater's live gate (see the CPPFILES note above): only with
+# both portlibs installed. AFTER the DEFINES := above -- an += placed
+# before it is overwritten (measured: a clean build linked no updater).
+ifneq ($(wildcard $(PORTLIBS)/lib/libcurl.a),)
+ifneq ($(wildcard $(PORTLIBS)/lib/libmbedtls.a),)
+DEFINES += -DTHREEDS_UPDATER
+endif
+endif
+
 COMMONFLAGS := $(ARCH) -O2 -ffunction-sections -fdata-sections \
                -fno-math-errno -fno-strict-aliasing $(DEFINES)
 
@@ -166,7 +167,9 @@ LDFLAGS := $(ARCH) -specs=3dsx.specs -Wl,-Map,$(TARGET).map \
 	-L$(DEVKITPRO)/libctru/lib -L$(PORTLIBS)/lib
 LIBS := -lcitro3d -lctru -lm -lz
 ifneq ($(findstring -DTHREEDS_UPDATER,$(DEFINES)),)
-LIBS += -lcurl -lmbedtls -lmbedx509 -lmbedcrypto
+# curl before ctru: static resolution is left-to-right, and curl pulls
+# poll/inet_pton/getsockname out of libctru's soc layer.
+LIBS := -lcurl -lmbedtls -lmbedx509 -lmbedcrypto $(LIBS)
 endif
 
 #---------------------------------------------------------------------------------
