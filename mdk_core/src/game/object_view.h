@@ -276,7 +276,13 @@ struct ObjectStreamDraw {
 // grows to the frame (which never reaches the bound in a shipped level) and
 // refuses a batch that would pass it, exactly as Renderer.Stream does.
 struct ObjectStream {
+    // The corner buffer. Its SIZE is the grown capacity and `count` is the live
+    // prefix the draws read: growing per object with `resize` would zero every
+    // corner the write loop is about to overwrite, and that extra pass over a
+    // buffer past the L1D is a measurable share of the frame on the original
+    // 3DS. The buffer only grows (never shrinks), so a steady frame reuses it.
     std::vector<Vertex> vertices;
+    size_t count = 0;
     std::vector<ObjectStreamDraw> draws;
     // The objects added while this is set are the arena ArenaViews::draw drew
     // `back` (the frontend sets it per object): their draws are queued `back`
@@ -285,7 +291,7 @@ struct ObjectStream {
 
     void reset()
     {
-        vertices.clear();
+        count = 0;
         draws.clear();
         back = false;
     }

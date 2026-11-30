@@ -2842,7 +2842,7 @@ int main(int argc, char** argv) {
             objectDraw.draw(renderer, &surfaces, objectStream);
             // The frame's own cost, kept for the log line below. The peak over a
             // run is what a level costs the stream mesh; one frame's count is not.
-            objectCorners = (int32_t)objectStream.vertices.size();
+            objectCorners = (int32_t)objectStream.count;
             objectDraws = (int32_t)objectStream.draws.size();
             if (objectCorners > objectPeakCorners) {
                 objectPeakCorners = objectCorners;

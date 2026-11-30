@@ -582,12 +582,10 @@ bool ObjectView::addObject(const scripts::MdkObject& obj, const ObjectLook& look
     // remaining stream is refused with the cursor unmoved -- so the accepted set
     // has to be walked per batch, and is walked here once to find the size and once
     // below to write it, with the same predicate both times. One resize keeps the
-    // value-initialisation that resize does (Vec3 has default member initializers,
-    // so the new corners are zeroed before the writes below overwrite them) to a
-    // single contiguous range instead of one per batch. The vectors keep their
-    // capacity between frames, so a frame after the first does not allocate at all
-    // (AGENTS.md 10).
-    const size_t start = stream->vertices.size();
+    // The live prefix is `count` (see ObjectStream): the buffer keeps its grown
+    // capacity between frames, so a frame after the first does not allocate and
+    // does not re-zero the corners the write loop below fills (AGENTS.md 10).
+    const size_t start = stream->count;
     size_t room = start;
     int32_t total = 0;
     for (int32_t i = 0; i < count; i++) {
@@ -606,8 +604,18 @@ bool ObjectView::addObject(const scripts::MdkObject& obj, const ObjectLook& look
     if (total == 0) {
         return true;
     }
+    // GROW WITH DOUBLING, DO NOT RE-ZERO. `resize` per object would have every
+    // corner value-initialized here and then overwritten by the loop below: two
+    // passes over a buffer that is already past the 16 KB L1D on the original
+    // 3DS. The capacity grows once and the live prefix is `count`.
     size_t at = start;
-    stream->vertices.resize(at + (size_t)total);
+    if (stream->vertices.size() < at + (size_t)total) {
+        size_t want = stream->vertices.size() != 0 ? stream->vertices.size() : 256;
+        while (want < at + (size_t)total) {
+            want *= 2;
+        }
+        stream->vertices.resize(want);
+    }
 
     for (int32_t i = 0; i < count; i++) {
         const ObjectBatch& batch = layout->batches[(size_t)layout->order[i]];
@@ -637,6 +645,14 @@ bool ObjectView::addObject(const scripts::MdkObject& obj, const ObjectLook& look
                         const formats::Vec3f& position = vertices[(size_t)index];
                         out[c] = Vertex{Vec3{position.x, position.y, position.z},
                                         batch.uvs[(size_t)c], kVertexWhite};
+                    } else {
+                        // The corner is still drawn (its slot is in the span), and
+                        // the buffer is retained rather than re-zeroed, so the
+                        // skipped slot is zeroed here: it used to be the resize's
+                        // value-initialisation. The guard is the stale-pose case and
+                        // is unreachable for a consistent pose; this keeps the
+                        // buffer identical to what the old code left there.
+                        out[c] = Vertex{};
                     }
                 }
             }
@@ -674,6 +690,10 @@ bool ObjectView::addObject(const scripts::MdkObject& obj, const ObjectLook& look
                 const formats::Vec3f& position = vertices[(size_t)index];
                 stream->vertices[(size_t)(first + slot)] =
                     Vertex{Vec3{position.x, position.y, position.z}, batch.uvs[c], kVertexWhite};
+            } else {
+                // Zeroed, not left stale: the same retained-buffer reasoning as the
+                // planned path above, and the same unreachable guard.
+                stream->vertices[(size_t)(first + slot)] = Vertex{};
             }
             slot++;
         }
@@ -690,6 +710,7 @@ bool ObjectView::addObject(const scripts::MdkObject& obj, const ObjectLook& look
         draw.back = stream->back;
         stream->draws.push_back(draw);
     }
+    stream->count = at;
 
     return true;
 }

@@ -2960,7 +2960,7 @@ void testFrontendDeadSkipMatchesIsRemoved(LevelData* levelData, const Cmi* cmi,
     restored.dead = true;
     ObjectStream dead;
     CHECK(!view.addObject(restored, look, Mat4::identity(), &dead));
-    CHECK(dead.draws.empty() && dead.vertices.empty());
+    CHECK(dead.draws.empty() && dead.count == 0);
 }
 
 // Opcode 243 (if_point_sees_player) has no C# ScriptVmTests counterpart, so
@@ -7795,11 +7795,11 @@ void testSwappedModelStreamsSwapVertices(LevelData& level) {
     ObjectStream stream;
     CHECK(view.addObject(obj, look, Mat4::identity(), &stream));
     CHECK(stream.draws.size() == 1);
-    CHECK(stream.vertices.size() == 6);
+    CHECK(stream.count == 6);
     // The swap's MDK-converted vertices, not the model's own: glTF
     // (0,0,-2) arrived as (0,2,0).
     bool sawConverted = false;
-    for (size_t i = 0; i < stream.vertices.size(); i++) {
+    for (size_t i = 0; i < stream.count; i++) {
         const Vec3& p = stream.vertices[i].pos;
         if (p.x == 0.0f && p.y == 2.0f && p.z == 0.0f) {
             sawConverted = true;
