@@ -60,24 +60,51 @@ const UpdaterHostInfo kHostInfo = {
 
 } // namespace
 
+namespace {
+// The seeded default config (updater_default.cfg beside this file):
+// written once, before the library reads it, so the card always has a
+// readable config naming the repos. An existing file is the player's
+// and is never rewritten here.
+void seedDefaultConfig() {
+    FILE* probe = fopen(kHostInfo.cfg_path, "rb");
+    if (probe) {
+        fclose(probe);
+        return;
+    }
+    FILE* cfg = fopen(kHostInfo.cfg_path, "wb");
+    if (!cfg) {
+        return;
+    }
+    static const char kDefault[] =
+        "# MDK updater settings (seeded on first boot; edit by hand)\n"
+        "# checked=1 opts in to update checking on boot.\n"
+        "checked=1\n"
+        "timeout_sec=30\n"
+        "# archive.org is primary; GitHub only when it cannot answer.\n"
+        "archive_url=https://archive.org/metadata/mdk-3ds\n"
+        "archive_download_url=https://archive.org/download/mdk-3ds/mdk.cia\n"
+        "github_url=https://api.github.com/repos/colbyshores/mdk-3ds/releases/latest\n"
+        "ca_path=sdmc:/3ds/mdk/updater_ca.pem\n"
+        "# identity of the installed artifact (set on install).\n"
+        "installed_size=0\n"
+        "installed_mtime=0\n";
+    fwrite(kDefault, 1, sizeof(kDefault) - 1, cfg);
+    fclose(cfg);
+    log3dsPrintf("updater: seeded default updater.cfg (repos included)");
+}
+} // namespace
+
 void updaterInitAndCheck() {
 #ifdef THREEDS_UPDATER
     if (g_updaterUp) {
         return;
     }
+    seedDefaultConfig();
     if (!updater_init(&kHostInfo)) {
         log3dsPrintf("updater: init refused; update checking off");
         return;
     }
     g_updaterUp = true;
-    // First boot: enable checking (persisted by the library). A player
-    // who opts out edits checked=0 in updater.cfg and it stays off.
-    FILE* cfg = fopen(kHostInfo.cfg_path, "rb");
-    if (!cfg) {
-        updater_set_enabled(1);
-    } else {
-        fclose(cfg);
-    }
     updater_start_check();
     log3dsPrintf("updater: check started (archive.org item mdk-3ds)");
 #endif
