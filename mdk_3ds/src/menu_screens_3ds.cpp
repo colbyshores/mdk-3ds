@@ -38,6 +38,7 @@
 #include "game/stats_screen.h"
 #include "platform/controls_3ds.h"
 #include "platform/input_3ds.h"
+#include "updater/mdk_updater.h"
 #include "platform/log_3ds.h"
 #include "platform/run_end_3ds.h"
 #include "render/render_c3d_hd_set.h"
@@ -518,6 +519,29 @@ flow::Screen runFrontScreens3ds(FrontScreens3ds* front) {
                 fall->frame(steer, elapsed);
             }
         } else if (screen == flow::Screen::Menu) {
+            // The self-updater's prompt (updater/mdk_updater.h): Y takes
+            // an offered update, B cancels a download, A relaunches into
+            // an installed one. Its work is all on its own thread.
+            switch (mdk::updaterState()) {
+                case mdk::UpdaterState::UpdateAvailable:
+                    if ((pressed & KEY_Y) != 0) {
+                        mdk::updaterStartInstall();
+                    }
+                    break;
+                case mdk::UpdaterState::Downloading:
+                case mdk::UpdaterState::Installing:
+                    if ((pressed & KEY_B) != 0) {
+                        mdk::updaterCancel();
+                    }
+                    break;
+                case mdk::UpdaterState::ReadyToRelaunch:
+                    if ((pressed & KEY_A) != 0) {
+                        mdk::updaterRelaunchNow();
+                    }
+                    break;
+                default:
+                    break;
+            }
             next = mainMenu->frame(keys, elapsed);
             menuMusicFrame(elapsed);
             movieView.sync(front->renderer, mainMenu->video(), halfRate);
@@ -630,6 +654,35 @@ flow::Screen runFrontScreens3ds(FrontScreens3ds* front) {
                 }
                 movieView.draw(front->renderer, mainMenu->video(), canvasWidth);
                 mainMenu->items().draw(front->renderer, view, ui->big, ui->small);
+                // The updater's one line, bottom of the view, only while
+                // it has something to say (its states worth showing).
+                {
+                    char line[96] = {};
+                    const mdk::UpdaterState state = mdk::updaterState();
+                    if (state == mdk::UpdaterState::UpdateAvailable) {
+                        snprintf(line, sizeof(line), "UPDATE AVAILABLE - PRESS Y TO INSTALL");
+                    } else if (state == mdk::UpdaterState::Downloading) {
+                        uint64_t done = 0, total = 0;
+                        mdk::updaterProgress(&done, &total);
+                        if (total > 0) {
+                            snprintf(line, sizeof(line), "DOWNLOADING UPDATE %d%% - B CANCELS",
+                                     (int)(done * 100 / total));
+                        } else {
+                            snprintf(line, sizeof(line), "DOWNLOADING UPDATE - B CANCELS");
+                        }
+                    } else if (state == mdk::UpdaterState::Installing) {
+                        snprintf(line, sizeof(line), "INSTALLING UPDATE...");
+                    } else if (state == mdk::UpdaterState::ReadyToRelaunch) {
+                        snprintf(line, sizeof(line), "UPDATE INSTALLED - PRESS A TO RESTART");
+                    } else if (state == mdk::UpdaterState::Failed) {
+                        snprintf(line, sizeof(line), "UPDATE FAILED - THE GAME PLAYS ON");
+                    }
+                    if (line[0] != '\0') {
+                        const int32_t length = (int32_t)strlen(line);
+                        view.text(front->renderer, ui->small, (const uint8_t*)line, length,
+                                  300.0f - ui->small.width((const uint8_t*)line, length) * 0.75f, 348.0f, 1.5f, 1.0f);
+                    }
+                }
             } else {
                 movieView.draw(front->renderer, endMovie->player(), canvasWidth);
             }

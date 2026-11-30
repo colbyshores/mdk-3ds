@@ -101,6 +101,7 @@
 #include "render/camera_builder.h"
 #include "render/material_resolver.h"
 #include "render/render.h"
+#include "updater/mdk_updater.h"
 #include "formats/ascii_case.h"
 #include "scripts/game_stats.h"
 #include "scripts/pose_cache.h"
@@ -257,6 +258,11 @@ int main(int argc, char** argv) {
     // music, every file read the renderer and the menus ask for, and the log's
     // writes. Started before anything is read, stopped before the log closes.
     mdk::streamWorkerStart();
+
+    // The self-updater (updater/mdk_updater.h): brings its worker up and
+    // starts one check. Work happens on its thread; a failure anywhere
+    // in it leaves the game exactly as it was.
+    mdk::updaterInitAndCheck();
 
     gfxInitDefault();
     // The top screen's parallax barrier. MDK's flat-display stereo modes do
@@ -3424,6 +3430,8 @@ int main(int argc, char** argv) {
     mdk::audioClose();
     mdk::audioDspClose();
     mdk::romfsFileSystemExit();
+    // The updater's worker joins before the services it used go away.
+    mdk::updaterShutdownNow();
     // Every service is detached (the renderer's reader, the DSP path): the
     // streaming worker can go, then the log it wrote for.
     mdk::streamWorkerStop();

@@ -86,10 +86,25 @@ SRC_GLOBS := $(wildcard $(CORESRC)/*.cpp) \
 
 ALL_SRC := $(notdir $(SRC_GLOBS))
 CPPFILES := $(filter-out $(EXCLUDE_SRC),$(ALL_SRC))
+
+# The self-updater (submodule third_party/3ds-updater): its cpp is always
+# compiled -- it guards itself out entirely without THREEDS_UPDATER -- and
+# the define (plus the curl/mbedtls link) lands only when the portlibs are
+# installed (pacman -S 3ds-curl 3ds-mbedtls). Without them the game builds
+# and runs with no updater, byte for byte as before.
+CPPFILES += updater_3ds.cpp
+UPDATER_PORTLIBS := $(wildcard $(PORTLIBS)/lib/libcurl.a) $(wildcard $(PORTLIBS)/lib/libmbedtls.a)
+ifneq ($(words $(UPDATER_PORTLIBS)),0)
+ifneq ($(wildcard $(PORTLIBS)/lib/libcurl.a),)
+ifneq ($(wildcard $(PORTLIBS)/lib/libmbedtls.a),)
+DEFINES += -DTHREEDS_UPDATER
+endif
+endif
+endif
 OFILES   := $(addprefix $(BUILD)/,$(CPPFILES:.cpp=.o))
 
 # Let make find the sources across the src/ subtree.
-VPATH := $(sort $(dir $(SRC_GLOBS)))
+VPATH := $(sort $(dir $(SRC_GLOBS))) $(CURDIR)/third_party/3ds-updater/src
 
 #---------------------------------------------------------------------------------
 # Flags — ARMv6K (ARM11), hard float, VFP.
@@ -125,6 +140,7 @@ COMMONFLAGS := $(ARCH) -O2 -ffunction-sections -fdata-sections \
 
 INCLUDE := -I$(CORESRC) \
 	-I$(SRCDIR) \
+	-I$(CURDIR)/third_party/3ds-updater/include \
 	-I$(BUILD) \
 	-I$(DEVKITPRO)/libctru/include \
 	-I$(PORTLIBS)/include
@@ -149,6 +165,9 @@ CXXFLAGS := $(COMMONFLAGS) $(INCLUDE) -std=gnu++17 -fno-exceptions -fno-rtti \
 LDFLAGS := $(ARCH) -specs=3dsx.specs -Wl,-Map,$(TARGET).map \
 	-L$(DEVKITPRO)/libctru/lib -L$(PORTLIBS)/lib
 LIBS := -lcitro3d -lctru -lm -lz
+ifneq ($(findstring -DTHREEDS_UPDATER,$(DEFINES)),)
+LIBS += -lcurl -lmbedtls -lmbedx509 -lmbedcrypto
+endif
 
 #---------------------------------------------------------------------------------
 # PICA shaders — picasso assembles .v.pica into a DVLB, bin2s embeds it.
