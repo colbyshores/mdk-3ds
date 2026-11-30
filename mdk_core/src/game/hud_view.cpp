@@ -563,8 +563,6 @@ void HudView::drawRunBadge(const HudState& state) {
     if (runWalk.texture < 0) {
         return;
     }
-    frameRect(kSelectionX, kSelectionY, kSelectionW, kSelectionH,
-              Colour{0.75f, 0.75f, 0.75f, 1.0f});
     drawImage(runWalk, kSelectionX + (kSelectionW - runWalk.w) * 0.5f,
               kSelectionY + (kSelectionH - runWalk.h) * 0.5f,
               Colour{1.0f, 1.0f, 1.0f, 1.0f});
