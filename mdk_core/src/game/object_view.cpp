@@ -577,45 +577,15 @@ bool ObjectView::addObject(const scripts::MdkObject& obj, const ObjectLook& look
     const bool shines = obj.effect_frames > 0;
     const int32_t count = arrangeObjectLayout(layout, hidden);
 
-    // The frame's stream grows by this object's ACCEPTED corners in ONE step.
-    // The C# asks for room per batch, and a batch that does not fit in the frame's
-    // remaining stream is refused with the cursor unmoved -- so the accepted set
-    // has to be walked per batch, and is walked here once to find the size and once
-    // below to write it, with the same predicate both times. One resize keeps the
-    // The live prefix is `count` (see ObjectStream): the buffer keeps its grown
-    // capacity between frames, so a frame after the first does not allocate and
-    // does not re-zero the corners the write loop below fills (AGENTS.md 10).
+    // THE STREAM GROWS AS IT IS WRITTEN. The C# asks for room per batch, and a
+    // batch that does not fit in what the frame has left is refused with the
+    // cursor unmoved -- but that rule needs no pre-pass: each batch is measured,
+    // refused or written at the cursor, and the cursor advances only for what it
+    // wrote. The walk that used to run first, to find the frame's total, is gone
+    // (it was ~0.46 ms/frame on the original 3DS); growth is geometric, and the
+    // buffer keeps its capacity between frames (see ObjectStream).
     const size_t start = stream->count;
-    size_t room = start;
-    int32_t total = 0;
-    for (int32_t i = 0; i < count; i++) {
-        const ObjectBatch& counted = layout->batches[(size_t)layout->order[i]];
-        const int32_t corners = hidden == 0 && layout->planned
-                                    ? counted.allCorners
-                                    : objectBatchCorners(counted, hidden);
-        // The C#'s two refusals: a full stream (first + count > StreamVertices) and
-        // an empty span (a batch whose every part is hidden). Both leave the cursor.
-        if (corners == 0 || room + (size_t)corners > (size_t)kObjectStreamCapacity) {
-            continue;
-        }
-        room += (size_t)corners;
-        total += corners;
-    }
-    if (total == 0) {
-        return true;
-    }
-    // GROW WITH DOUBLING, DO NOT RE-ZERO. `resize` per object would have every
-    // corner value-initialized here and then overwritten by the loop below: two
-    // passes over a buffer that is already past the 16 KB L1D on the original
-    // 3DS. The capacity grows once and the live prefix is `count`.
     size_t at = start;
-    if (stream->vertices.size() < at + (size_t)total) {
-        size_t want = stream->vertices.size() != 0 ? stream->vertices.size() : 256;
-        while (want < at + (size_t)total) {
-            want *= 2;
-        }
-        stream->vertices.resize(want);
-    }
 
     for (int32_t i = 0; i < count; i++) {
         const ObjectBatch& batch = layout->batches[(size_t)layout->order[i]];
@@ -625,6 +595,16 @@ bool ObjectView::addObject(const scripts::MdkObject& obj, const ObjectLook& look
             // The C#'s empty span and its full-stream refusal: the batch draws
             // nothing and the stream does not move, so a later smaller batch fits.
             continue;
+        }
+        // Grow before the write, not before the pass: the corners that fit are
+        // the ones that landed, so nothing is reserved for a batch that was
+        // refused, and capacity kept from an earlier frame is reused untouched.
+        if (stream->vertices.size() < at + (size_t)corners) {
+            size_t want = stream->vertices.size() != 0 ? stream->vertices.size() : 256;
+            while (want < at + (size_t)corners) {
+                want *= 2;
+            }
+            stream->vertices.resize(want);
         }
 
         const int32_t first = (int32_t)at;
