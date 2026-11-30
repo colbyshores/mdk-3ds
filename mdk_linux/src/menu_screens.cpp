@@ -557,7 +557,8 @@ flow::Screen runFrontScreens(FrontScreens* front) {
             } else if (screen == flow::Screen::Menu) {
                 // C#: MDKOPT only while the player has no picture, then the picture,
                 // then the items.
-                if (!mainMenu->video().playing() && !mainMenu->video().hasStill()) {
+                if (!mainMenu->video().playing() && !mainMenu->video().hasStill() &&
+                    !mainMenu->video().pending()) {
                     view.image(front->renderer, ui->background.texture, ui->background.palette,
                                ui->background.width, ui->background.height, 0.0f, 0.0f);
                 }

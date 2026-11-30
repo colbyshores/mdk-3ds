@@ -617,8 +617,13 @@ flow::Screen runFrontScreens3ds(FrontScreens3ds* front) {
                 splashView.draw(front->renderer, mainMenu->splash(), canvasWidth);
             } else if (screen == flow::Screen::Menu) {
                 // C#: MDKOPT only while the player has no picture, then the picture,
-                // then the items.
-                if (!mainMenu->video().playing() && !mainMenu->video().hasStill()) {
+                // then the items. MDKOPT is the settled picture -- Kurt
+                // already on the logo -- so while the FLC's first frame is
+                // still being read (pending) it must not show, or the menu
+                // opens on the video's last frame before its first
+                // (owner, 2026-11-29). A failed play keeps MDKOPT.
+                if (!mainMenu->video().playing() && !mainMenu->video().hasStill() &&
+                    !mainMenu->video().pending()) {
                     view.image(front->renderer, ui->background.texture, ui->background.palette,
                                ui->background.width, ui->background.height, 0.0f, 0.0f);
                 }
