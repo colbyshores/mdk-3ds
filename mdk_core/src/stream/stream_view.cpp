@@ -367,38 +367,47 @@ void StreamView::drawBackground(const Flight& flight) {
     const Vec3 eye = flight.eye();
     const Vec3 forward = flight.forward();
     const Vec3 centre = nAdd(eye, nScale(forward, kBackgroundDistance));
-    const Vec3 right = nScale(flight.right(), width / 2.0f * unit);
-    const Vec3 up = nScale(flight.up(), kViewHeight / 2.0f * unit);
+    const Vec3 right = nScale(flight.right(), width * 1.16f / 2.0f * unit);
+    const Vec3 up = nScale(flight.up(), kViewHeight * 1.16f / 2.0f * unit);
     const Vec2 offset = flight.backgroundOffset();
     // BG's size in texels, as floats (the divides below are float divides).
     const float imageWidth = background_.width;
     const float imageHeight = background_.height;
 
     vertices_.clear();
+    // STEREO OVER-COVER (the Perfect Dark letterbox-seam rule): the span
+    // is widened 16% about the view's centre, so the 3DS's per-eye
+    // frustum shear cannot run off the quad's edge and open a black
+    // sliver on one eye. The pieces cut the wider span the same way;
+    // inside the view the picture is unchanged.
+    const float spanWidth = width * 1.16f;
+    const float spanHeight = kViewHeight * 1.16f;
+    const float spanX = offset.x - (spanWidth - width) * 0.5f;
+    const float spanY = offset.y - (spanHeight - kViewHeight) * 0.5f;
     // The pieces: texel spans [x0, x1) x [y0, y1) of the scrolled view, cut where
     // a whole image ends. Which images the span touches is counted in integers
     // first (AGENTS.md T2: no float in a loop's condition).
-    const float xEnd = offset.x + width;
-    const float yEnd = offset.y + kViewHeight;
-    const int32_t firstColumn = (int32_t)floorf(offset.x / imageWidth);
-    const int32_t firstRow = (int32_t)floorf(offset.y / imageHeight);
+    const float xEnd = spanX + spanWidth;
+    const float yEnd = spanY + spanHeight;
+    const int32_t firstColumn = (int32_t)floorf(spanX / imageWidth);
+    const int32_t firstRow = (int32_t)floorf(spanY / imageHeight);
     int32_t columns = (int32_t)ceilf(xEnd / imageWidth) - firstColumn;
     int32_t rows = (int32_t)ceilf(yEnd / imageHeight) - firstRow;
     columns = columns < 1 ? 1 : (columns > kBackPiecesX ? kBackPiecesX : columns);
     rows = rows < 1 ? 1 : (rows > kBackPiecesY ? kBackPiecesY : rows);
     for (int32_t row = 0; row < rows; row++) {
         const float imageTop = (float)(firstRow + row) * imageHeight;
-        const float y0 = row == 0 ? offset.y : imageTop;
+        const float y0 = row == 0 ? spanY : imageTop;
         const float y1 = imageTop + imageHeight < yEnd ? imageTop + imageHeight : yEnd;
         for (int32_t column = 0; column < columns; column++) {
             const float imageLeft = (float)(firstColumn + column) * imageWidth;
-            const float x0 = column == 0 ? offset.x : imageLeft;
+            const float x0 = column == 0 ? spanX : imageLeft;
             const float x1 = imageLeft + imageWidth < xEnd ? imageLeft + imageWidth : xEnd;
-            // The corners: -1..1 across the view, top (+up) to bottom (-up).
-            const float left = (x0 - offset.x) / width * 2.0f - 1.0f;
-            const float rightEdge = (x1 - offset.x) / width * 2.0f - 1.0f;
-            const float top = 1.0f - (y0 - offset.y) / kViewHeight * 2.0f;
-            const float bottom = 1.0f - (y1 - offset.y) / kViewHeight * 2.0f;
+            // The corners: -1..1 across the (widened) view, top (+up) to bottom (-up).
+            const float left = (x0 - spanX) / spanWidth * 2.0f - 1.0f;
+            const float rightEdge = (x1 - spanX) / spanWidth * 2.0f - 1.0f;
+            const float top = 1.0f - (y0 - spanY) / spanHeight * 2.0f;
+            const float bottom = 1.0f - (y1 - spanY) / spanHeight * 2.0f;
             const Vec3 tl = nAdd(nAdd(centre, nScale(right, left)), nScale(up, top));
             const Vec3 tr = nAdd(nAdd(centre, nScale(right, rightEdge)), nScale(up, top));
             const Vec3 br = nAdd(nAdd(centre, nScale(right, rightEdge)), nScale(up, bottom));

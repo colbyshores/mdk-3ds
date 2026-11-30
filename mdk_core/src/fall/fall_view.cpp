@@ -414,6 +414,26 @@ void FallView::fill(MdkRenderer renderer, float width, const Colour& colour, boo
     mdk_render_canvas_quad(renderer, &q);
 }
 
+namespace {
+// STEREO OVER-COVER (the vault's letterboxed-2d-fill-vs-3d-viewport-seam
+// rule from Perfect Dark: over-cover, don't pixel-match). The fall's
+// backdrops are built for the centre eye at exactly the view's size;
+// the 3DS's per-eye frustum shear then shifts the whole picture and a
+// black sliver of clear colour opens on one side. Expanding a backdrop
+// rect (and its uv, about their own centres, so the screen<->uv map is
+// unchanged inside the view) by this factor covers the shear at any
+// slider setting; in mono the extra is simply off-screen.
+constexpr float kOverCover = 1.16f;
+FallRect overCovered(const FallRect& rect) {
+    FallRect out = rect;
+    out.x = rect.x + rect.width * 0.5f - rect.width * kOverCover * 0.5f;
+    out.y = rect.y + rect.height * 0.5f - rect.height * kOverCover * 0.5f;
+    out.width = rect.width * kOverCover;
+    out.height = rect.height * kOverCover;
+    return out;
+}
+} // namespace
+
 void FallView::queueIntro(const FallSim& sim, const Vec3f& camera, float width) {
     // C# QueueIntro: space as the background, the moon and the flattened earth
     // rising and growing.
@@ -424,7 +444,10 @@ void FallView::queueIntro(const FallSim& sim, const Vec3f& camera, float width) 
     screen.width = kViewWidth;
     screen.height = kViewHeight;
     if (space_.texture >= 0) {
-        quad(camera, width, screen, kBackDepth, plain(space_.texture, spacePalette_), nullptr, 0);
+        FallRect whole;
+        whole.x = 0.0f; whole.y = 0.0f; whole.width = 1.0f; whole.height = 1.0f;
+        const FallRect uv = overCovered(whole);
+        quad(camera, width, overCovered(screen), kBackDepth, plain(space_.texture, spacePalette_), &uv, 0);
     }
     const float moon = (kMoonScale0 + kMoonScale1 * f) / kSpriteUnit;
     sprite(camera, width, moon_, originX + kMoonX, kMoonY - kMoonRise * f, moon, moon, kBackDepth - kLayerStep,
@@ -452,7 +475,8 @@ void FallView::queueGround(const FallSim& sim, const Vec3f& camera, float width)
         uv.y = texels.y * perTexel;
         uv.width = texels.width * perTexel;
         uv.height = texels.height * perTexel;
-        quad(camera, width, screen, kBackDepth, plain(groundTexture_, palette_), &uv, 0);
+        const FallRect uvWide = overCovered(uv);
+        quad(camera, width, overCovered(screen), kBackDepth, plain(groundTexture_, palette_), &uvWide, 0);
     }
     if (options_.lean) {
         queueTrack(camera, centreRow, width);
@@ -492,7 +516,14 @@ void FallView::queueGround(const FallSim& sim, const Vec3f& camera, float width)
         FallRect view;
         view.width = width;
         view.height = kViewHeight;
-        quad(camera, width, view, kBackDepth - kLayerStep, material, nullptr, b - 1);
+        FallRect wide = view;
+        wide.x = view.width * 0.5f - view.width * kOverCover * 0.5f;
+        wide.width = view.width * kOverCover;
+        FallRect uvWide;
+        uvWide.x = 0.5f - kOverCover * 0.5f;
+        uvWide.width = kOverCover;
+        uvWide.height = 1.0f;
+        quad(camera, width, wide, kBackDepth - kLayerStep, material, &uvWide, b - 1);
     }
 }
 
