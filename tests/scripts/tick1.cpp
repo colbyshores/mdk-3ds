@@ -7299,7 +7299,7 @@ std::string dumpBlendCases() {
 std::string queueLine(int index, int32_t count, int32_t queued, const ObjectStream& stream,
                       size_t start) {
     uint32_t hash = 2166136261u;
-    for (size_t i = start; i < stream.vertices.size(); i++) {
+    for (size_t i = start; i < stream.count; i++) {
         const Vertex& v = stream.vertices[i];
         const float values[5] = {v.pos.x, v.pos.y, v.pos.z, v.uv.x, v.uv.y};
         for (int k = 0; k < 5; k++) {
@@ -7311,7 +7311,7 @@ std::string queueLine(int index, int32_t count, int32_t queued, const ObjectStre
     }
     char line[160];
     snprintf(line, sizeof(line), "  Q obj=%d count=%d queued=%d stream=%d hash=%08X\n", index,
-             (int)count, (int)queued, (int)stream.vertices.size(), (unsigned)hash);
+             (int)count, (int)queued, (int)stream.count, (unsigned)hash);
     return std::string(line);
 }
 
@@ -7354,7 +7354,7 @@ std::string dumpObjectDraw(int level, int ticks, LevelData& levelData,
         ObjectLook look = lookOf(levelData, o.arena);
         const Mat4 transform = o.transform();
         const size_t before = stream.draws.size();
-        const size_t start = stream.vertices.size();
+        const size_t start = stream.count;
         if (!view.addObject(o, look, transform, &stream)) {
             continue;
         }
@@ -7406,7 +7406,7 @@ std::string dumpObjectDraw(int level, int ticks, LevelData& levelData,
         out += queueLine(index, count, (int32_t)(stream.draws.size() - before), stream, start);
     }
 
-    snprintf(line, sizeof(line), "STREAM vertices=%d\n", (int)stream.vertices.size());
+    snprintf(line, sizeof(line), "STREAM vertices=%d\n", (int)stream.count);
     out += line;
     return out;
 }
@@ -7462,12 +7462,16 @@ std::string dumpStreamBound(int level, int ticks, LevelData& levelData,
         out += line;
 
         stream.reset();
+        // The frame's stream is prefilled to its capacity and the CURSOR moved to
+        // it: the live prefix is `count`, so leaving it at 0 would let every batch
+        // fit and the capacity rule below would never be exercised.
         stream.vertices.assign((size_t)prefill, filler);
+        stream.count = (size_t)prefill;
         for (size_t i = 0; i < picks.size(); i++) {
             const scripts::MdkObject& o = *picks[i].second;
             ObjectLook look = lookOf(levelData, o.arena);
             const size_t before = stream.draws.size();
-            const size_t start = stream.vertices.size();
+            const size_t start = stream.count;
             if (!view.addObject(o, look, o.transform(), &stream)) {
                 continue;
             }
@@ -7477,7 +7481,7 @@ std::string dumpStreamBound(int level, int ticks, LevelData& levelData,
                              stream, start);
         }
 
-        snprintf(line, sizeof(line), "STREAM vertices=%d\n", (int)stream.vertices.size());
+        snprintf(line, sizeof(line), "STREAM vertices=%d\n", (int)stream.count);
         out += line;
     }
     return out;

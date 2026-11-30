@@ -1017,13 +1017,16 @@ void mdk_render_update_mesh(MdkRenderer r, MdkMeshId m, const mdk::Vertex* v, in
     // (render.h): C3D_FrameBegin waited for the previous queue, so nothing is
     // reading this buffer when the frame's own draws write it. An update outside a
     // frame would be an in-flight write; no caller does one.
+    // FIVE FLOATS A CORNER, COPIED AS FIVE. The packed colour is not uploaded
+    // (above), so a corner is the position and the texture coordinate -- the
+    // first 20 bytes of the 24-byte struct. A fixed-size `memcpy` per corner is
+    // a load/store pair sequence at -O2, measurably cheaper on the original 3DS
+    // than five separately addressed stores into a buffer past the L1D.
+    static_assert(sizeof(mdk::Vertex) == 24, "the corner's five uploaded floats are its first 20 bytes");
+    static_assert(offsetof(mdk::Vertex, uv) == 12, "the colour follows the texture coordinate");
     float* out = static_cast<float*>(mesh.data);
     for (int32_t i = 0; i < n; i++) {
-        out[i * 5 + 0] = v[i].pos.x;
-        out[i * 5 + 1] = v[i].pos.y;
-        out[i * 5 + 2] = v[i].pos.z;
-        out[i * 5 + 3] = v[i].uv.x;
-        out[i * 5 + 4] = v[i].uv.y;
+        memcpy(out + i * 5, &v[i], 5 * sizeof(float));
     }
     // THE CPU/GPU CACHE-VISIBILITY OBLIGATION (AGENTS.md P3) -- AND THIS CALL IS
     // NOT WHAT MEETS IT.

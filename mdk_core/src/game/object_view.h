@@ -113,6 +113,19 @@ struct ObjectBatch {
     // its first triangle in this batch (kObjectUnseen when it has none).
     std::vector<int32_t> partCorners;
     std::vector<int32_t> firstTriangle;
+
+    // THE ZERO-MASK PLAN, filled once by buildObjectLayout (perf-og experiment
+    // 1). With no part hidden -- the common case: 1,689 of the 2,559 corners of
+    // level 3's first frame -- a batch's visible corner count is every corner,
+    // and its corners come in runs of one part (`parts` is in the model's part
+    // order, so a part's corners are contiguous). `allCorners` is
+    // objectBatchCorners(*this, 0); `runStart[r]` / `runPart[r]` are where run r
+    // begins in `parts` and its part (runStart has one more entry: parts.size()).
+    // addObject reads the part's pose once a run instead of once a corner. The
+    // corners themselves, their order and their slots are unchanged.
+    int32_t allCorners = 0;
+    std::vector<int32_t> runStart;
+    std::vector<int32_t> runPart;
 };
 
 // A model's batches, in the order of their first triangles, and the arrange
@@ -130,6 +143,18 @@ struct ObjectLayout {
     // far past the model's rest bounds, so the object cull inflates by
     // it. Filled by buildObjectLayout.
     float partSweep = 0.0f;
+
+    // THE ZERO-MASK ORDER (perf-og experiment 1): what
+    // arrangeObjectLayout(layout, 0) returns -- the batches with a triangle, by
+    // their first one -- computed once by buildObjectLayout. A mask of 0 is
+    // every object that hides nothing, i.e. nearly all of them, and the arrange
+    // walked every batch's parts and insertion-sorted them per object per frame.
+    // arrangeObjectLayout copies it into `order` for hidden == 0, so `order` is
+    // the same either way.
+    std::vector<int32_t> zeroOrder;
+    // Whether the plan above (zeroOrder, each batch's allCorners and runs) is
+    // filled: set last by buildObjectLayout.
+    bool planned = false;
 };
 
 // Whether `part` is hidden by the `hidden` mask (the C#'s IsHidden). The shift
@@ -251,7 +276,13 @@ struct ObjectStreamDraw {
 // grows to the frame (which never reaches the bound in a shipped level) and
 // refuses a batch that would pass it, exactly as Renderer.Stream does.
 struct ObjectStream {
+    // The corner buffer. Its SIZE is the grown capacity and `count` is the live
+    // prefix the draws read: growing per object with `resize` would zero every
+    // corner the write loop is about to overwrite, and that extra pass over a
+    // buffer past the L1D is a measurable share of the frame on the original
+    // 3DS. The buffer only grows (never shrinks), so a steady frame reuses it.
     std::vector<Vertex> vertices;
+    size_t count = 0;
     std::vector<ObjectStreamDraw> draws;
     // The objects added while this is set are the arena ArenaViews::draw drew
     // `back` (the frontend sets it per object): their draws are queued `back`
@@ -260,7 +291,7 @@ struct ObjectStream {
 
     void reset()
     {
-        vertices.clear();
+        count = 0;
         draws.clear();
         back = false;
     }

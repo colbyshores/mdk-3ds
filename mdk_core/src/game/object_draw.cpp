@@ -86,7 +86,7 @@ void ObjectDraw::draw(MdkRenderer renderer, SurfaceCache* surfaces, const Object
     if (!renderer || surfaces == nullptr || stream.draws.empty()) {
         return;
     }
-    const int32_t count = (int32_t)stream.vertices.size();
+    const int32_t count = (int32_t)stream.count;
     if (count == 0) {
         return;
     }
