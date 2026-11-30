@@ -2,7 +2,7 @@
 
 **Audio gain (2026-11-29, owner):** the banner voice was too quiet, so
 the CWAV in `mdk_banner_v3.bnr` and the source `../mdk_clip.wav` were
-both gained x1.25 (PCM peak 14621 -> 18276 of 32767, no clipping; the
+both gained x1.5 in total (PCM peak 14621 -> 21931 of 32767, no clipping; first tried x1.25, owner raised it to +50% 2026-11-29); the
 CGFX bytes are unchanged, the repack is `make_bnr.py` from the source
 zip and the result parses back byte-exact outside the audio samples).
 
