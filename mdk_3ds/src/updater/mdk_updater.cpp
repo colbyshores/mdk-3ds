@@ -66,6 +66,7 @@ namespace {
 // readable config naming the repos. An existing file is the player's
 // and is never rewritten here.
 void seedDefaultConfig() {
+#ifdef THREEDS_UPDATER
     FILE* probe = fopen(kHostInfo.cfg_path, "rb");
     if (probe) {
         fclose(probe);
@@ -91,6 +92,7 @@ void seedDefaultConfig() {
     fwrite(kDefault, 1, sizeof(kDefault) - 1, cfg);
     fclose(cfg);
     log3dsPrintf("updater: seeded default updater.cfg (repos included)");
+#endif
 }
 } // namespace
 
