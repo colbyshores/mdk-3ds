@@ -62,6 +62,10 @@ namespace audio {
 
 class VoiceBinder {
 public:
+    // Forsaken's pool, unchanged (owner, 2026-11-30): expanding the
+    // pool past 8 was considered and rejected -- too many ACTIVE
+    // channels is a real CPU/cache hit on this hardware, not just
+    // DSP work. Priority lives inside these 8 (below).
     static constexpr int32_t kEffectChannels = 8;
     static constexpr int32_t kMusicChannels = 2;
     static constexpr int32_t kChannels = kEffectChannels + kMusicChannels;

@@ -1266,7 +1266,8 @@ int32_t audioDspPlaceEffects(audio::SoundBank* bank) {
     // a channel from something quieter (voice_binding.h). Names are this
     // frontend's business; the binder only ever compares pointers.
     {
-        static const char* const kHighNames[] = {"GATTFIRE", "MULTIFIRE", "EXPLODE", "NUKE"};
+        static const char* const kHighNames[] = {"GATTFIRE", "MULTIFIRE", "EXPLODE", "NUKE",
+                                                 "ALERT", "SNIPERSHOT", "BREATH"};
         const audio::Sound* high[audio::VoiceBinder::kMaxPrioritySounds];
         int32_t highCount = 0;
         for (size_t i = 0; i < sizeof(kHighNames) / sizeof(kHighNames[0]); i++) {
@@ -1276,7 +1277,7 @@ int32_t audioDspPlaceEffects(audio::SoundBank* bank) {
             }
         }
         g_binder.setPrioritySounds(high, highCount);
-        log3dsPrintf("audio: %d priority sounds registered (chain gun, explosions)", (int)highCount);
+        log3dsPrintf("audio: %d priority sounds registered (chain gun, explosions, alert, sniper)", (int)highCount);
     }
     g_placedFills += g_cacheFills - fillsAtStart;
     g_placedTicks += g_fillTicks - fillTicksBefore;
