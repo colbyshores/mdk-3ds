@@ -82,6 +82,19 @@ void testTheBoundaries() {
     expect("the largest region: linear the rest", split.linear, 178u * kMiB - kAreaBytes);
 }
 
+// The pre-level budget against the owner's 2026-12-01 numbers: the CIA 1.0.3
+// boots that crashed held 5,042,792 bytes at mem[menus-done] (the updater's
+// 4,406,600 among them); without the updater the same point is ~0.64 MB.
+void testThePreLevelBudget() {
+    expect("1.0.3's pre-level heap (updater resident) is over budget",
+           preLevelHeapOverBudget(5042792u), 1);
+    expect("the same boot without the updater is within budget",
+           preLevelHeapOverBudget(5042792u - 4406600u), 0);
+    expect("the budget itself is within budget",
+           preLevelHeapOverBudget(kPreLevelMainHeapBudgetBytes), 0);
+    expect("one byte over is over", preLevelHeapOverBudget(kPreLevelMainHeapBudgetBytes + 1u), 1);
+}
+
 } // namespace
 
 namespace mdk {
@@ -92,6 +105,7 @@ int runHeapSplitTests() {
     testTheNew3dsRegionFromCrashDump41();
     testTheOriginal3dsSplit();
     testTheBoundaries();
+    testThePreLevelBudget();
     return failures;
 }
 

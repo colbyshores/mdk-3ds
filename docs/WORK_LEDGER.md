@@ -5938,3 +5938,11 @@ What is worse, plainly:
 - **Not this bug:** Luma dump 43 (2026-11-30, CIA) is a null read (`far=0x18`) on core 1 from an earlier build; this abort writes no Luma dump (it is `abort()` after the FATAL line).
 - **Evidence:** `make -C mdk_3ds mdk.elf` builds with `THREEDS_UPDATER` live (no new warnings; `cancel_xferinfo_cb`, `updaterRelease`, `updaterBusy` linked). `tools/check.sh`: the three contract gates PASS; `audit_r11_idiv` flags `menu_screens_3ds.cpp` `done * 100 / total`, which fails the same way on `main` (pre-existing). No hardware run yet: the confirming run is a CIA on the owner's console showing `updater: released (...)` and a `mem[level-data]` about 4.4 MB below today's.
 - **Commit:** this entry's commit on `fix/updater-heap` (and the submodule's).
+
+## 2026-12-01 -- a pre-level main-heap budget, so a resident leak is loud on the first boot
+
+- **What:** `kPreLevelMainHeapBudgetBytes` (1 MiB) and `preLevelHeapOverBudget()` in `mdk_3ds/src/platform/heap_split_policy.{h,cpp}`; `heapUsedNow()` in `heap_probe_3ds`; `main_3ds.cpp` probes `mem[menus-done]` after the updater's release and logs `WARNING: main heap holds N bytes before the level loads, over the ...-byte budget` when over. Host test `testThePreLevelBudget` (tests/scripts/heap_split_tests.cpp).
+- **Why (owner, 2026-12-01):** the updater's 4.4 MB sat in the main heap from 1.0.0 to 1.0.3 and was visible at boot to anyone who compared `mem[renderer]`/`mem[menus-done]`; nobody did, and the CIA crashed in LEVEL4/LEVEL7. Measured: 5,042,792-5,043,256 bytes at `mem[menus-done]` on boots into levels 4-7 (CIA 1.0.3), ~0.64 MB of it the game's own. Owner: keep it in code only for now (no runbook change).
+- **Cost:** one `mallinfo()` and a compare per level entered from the front screens; nothing per frame.
+- **Evidence:** 3DS build clean; standalone heap tests 0 failures; full host suite (`make -C tests/scripts test`) exit 0; fresh read-only review: no defects. Contract gates as before (the R11 screen's pre-existing `done * 100 / total` hit is unchanged).
+- **Commit:** this entry's commit on `main` (not pushed).

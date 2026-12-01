@@ -122,6 +122,7 @@
 #include "render/render_c3d_mirror.h"
 #include "platform/clock_3ds.h"
 #include "platform/heap_probe_3ds.h"
+#include "platform/heap_split_policy.h"
 #include "stream_3ds.h"
 
 namespace {
@@ -491,13 +492,14 @@ int main(int argc, char** argv) {
         }
     }
     // THE MENU AND THE BRIEFING (package #20a), until the flow names a level.
+    bool fromFrontScreens = false;
     if (screen != mdk::flow::Screen::Level) {
         screen = mdk::runFrontScreens3ds(&front);
         if (screen != mdk::flow::Screen::Level) {
             exitReason = front.exitReason;
             break;
         }
-        mdk::heapProbe("menus-done");
+        fromFrontScreens = true;
     }
     // The updater is a main-menu feature: no level runs with it up. Its ~4.4 MB
     // of main heap (the 4 MiB socket buffer, its worker's stack) is what the
@@ -506,6 +508,20 @@ int main(int argc, char** argv) {
     // is already gone. A check still running is cancelled (its transfer
     // honours the cancel within about a second).
     mdk::updaterRelease("a level loads");
+    // The pre-level budget (platform/heap_split_policy.h): what the front
+    // screens leave resident is memory every level plays without. Probed after
+    // the release, on the path the budget was measured on (the front screens;
+    // a level that follows a level directly carries its own state here).
+    if (fromFrontScreens) {
+        mdk::heapProbe("menus-done");
+        const uint32_t used = mdk::heapUsedNow();
+        if (mdk::preLevelHeapOverBudget(used)) {
+            mdk::log3dsPrintf("WARNING: main heap holds %u bytes before the level loads, over the "
+                              "%u-byte budget: something stayed resident that every level must "
+                              "now play without (heap_split_policy.h)",
+                              (unsigned)used, (unsigned)mdk::kPreLevelMainHeapBudgetBytes);
+        }
+    }
     // Set when the level is left for the main menu (the START menu's MAIN MENU,
     // or a level that ends into the menu).
     bool toMenu = false;

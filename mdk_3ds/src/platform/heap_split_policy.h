@@ -53,4 +53,20 @@ struct HeapSplit {
 // down to a 4 KiB page by the caller as libctru does.
 HeapSplit heapSplitFor(uint32_t remaining);
 
+// THE PRE-LEVEL BUDGET. What the main heap may still hold when a level is about
+// to load, after the front screens and the updater's release (main_3ds.cpp):
+// everything above it is memory every level has to play without. Measured on
+// the owner's New 3DS in the 64 MiB mode (CIA 1.0.3, 2026-12-01): 5,042,792 to
+// 5,043,256 bytes at mem[menus-done] on boots into levels 4, 5, 6 and 7, of
+// which 4,406,600 were the self-updater's (mem[renderer] 710,912 on 11-29 ->
+// 5,117,512), so ~0.64 MB is the game's own. That leak cost the CIA LEVEL4 and
+// LEVEL7 (operator new aborted) and was visible on the first boot to anyone who
+// compared the line. 1 MiB keeps ~0.4 MB of headroom over the measured state and
+// still catches a resident subsystem that size. Over it, the game logs a WARNING
+// naming the number; it does not stop.
+const uint32_t kPreLevelMainHeapBudgetBytes = 1024u * 1024u;
+
+// True when `used` (mallinfo's uordblks at the pre-level probe) is over budget.
+bool preLevelHeapOverBudget(uint32_t used);
+
 } // namespace mdk

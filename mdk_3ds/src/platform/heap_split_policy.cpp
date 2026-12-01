@@ -24,4 +24,8 @@ HeapSplit heapSplitFor(uint32_t remaining) {
     return split;
 }
 
+bool preLevelHeapOverBudget(uint32_t used) {
+    return used > kPreLevelMainHeapBudgetBytes;
+}
+
 } // namespace mdk

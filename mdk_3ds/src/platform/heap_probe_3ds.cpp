@@ -44,6 +44,11 @@ void heapProbe(const char* tag) {
                       (unsigned)mi.fordblks, (unsigned)g_heapPeak, (unsigned)linearSpaceFree());
 }
 
+uint32_t heapUsedNow() {
+    struct mallinfo mi = mallinfo();
+    return (uint32_t)mi.uordblks;
+}
+
 // With -fno-exceptions libstdc++'s operator new calls this and then aborts,
 // so the handler is the only place that can name the allocation that ran
 // the heap dry. Without it an OOM is a silent exit with no last line.
