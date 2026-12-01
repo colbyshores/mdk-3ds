@@ -540,10 +540,14 @@ flow::Screen runFrontScreens3ds(FrontScreens3ds* front) {
                     }
                     break;
                 case mdk::UpdaterState::Downloading:
-                case mdk::UpdaterState::Installing:
                     if ((pressed & KEY_B) != 0) {
                         mdk::updaterCancel();
                     }
+                    break;
+                case mdk::UpdaterState::Installing:
+                    // No cancel once installation has started (owner):
+                    // the title is being overwritten, and stopping
+                    // mid-write is exactly what must not happen.
                     break;
                 case mdk::UpdaterState::ReadyToRelaunch:
                     if ((pressed & KEY_A) != 0) {
@@ -684,7 +688,10 @@ flow::Screen runFrontScreens3ds(FrontScreens3ds* front) {
                             snprintf(line, sizeof(line), "DOWNLOADING UPDATE - B CANCELS");
                         }
                     } else if (state == mdk::UpdaterState::Installing) {
-                        snprintf(line, sizeof(line), "INSTALLING UPDATE...");
+                        // The title is being overwritten in place: this
+                        // is the one moment power loss can hurt (owner).
+                        snprintf(line, sizeof(line),
+                                 "INSTALLING UPDATE - DO NOT TURN OFF THE POWER OR REMOVE THE SD CARD");
                     } else if (state == mdk::UpdaterState::ReadyToRelaunch) {
                         snprintf(line, sizeof(line), "UPDATE INSTALLED - PRESS A TO RESTART");
                     } else if (state == mdk::UpdaterState::Failed) {
