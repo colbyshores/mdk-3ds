@@ -279,8 +279,8 @@ bool FallView::load(MdkRenderer renderer, const formats::Bni& bni, const formats
 
     if (options_.funnel) {
         // The funnel: 24 segments x 3 rings of quads (queueFunnel).
-        funnelMesh_ = mdk_render_create_dynamic_mesh(renderer, 24 * 3 * 6);
-        funnel_.reserve(24 * 3 * 6);
+        funnelMesh_ = mdk_render_create_dynamic_mesh(renderer, 24 * 4 * 6);
+        funnel_.reserve(24 * 4 * 6);
     }
     backMesh_ = mdk_render_create_dynamic_mesh(renderer, kBackQuads * kQuadVertices);
     back_.reserve((size_t)(kBackQuads * kQuadVertices));
@@ -1013,9 +1013,9 @@ void FallView::queueFunnel(const FallSim& sim, const formats::Vec3f& camera) {
         return;
     }
     static const int32_t kSegments = 24;
-    static const int32_t kRings = 3;
-    static const float kDepths[kRings + 1] = {140.0f, 520.0f, 980.0f, 1500.0f};
-    static const float kRadii[kRings + 1] = {230.0f, 420.0f, 640.0f, 900.0f};
+    static const int32_t kRings = 4;
+    static const float kDepths[kRings + 1] = {140.0f, 430.0f, 790.0f, 1180.0f, 1600.0f};
+    static const float kRadii[kRings + 1] = {230.0f, 390.0f, 570.0f, 760.0f, 950.0f};
     // One revolution in ~20 s (0.05 rev/s), clockwise from the camera,
     // and the texture flows INWARD, toward the far middle circle:
     // v advances with time and is mirrored back, so the streaks run
@@ -1040,11 +1040,13 @@ void FallView::queueFunnel(const FallSim& sim, const formats::Vec3f& camera) {
             const float v0 = mirror((float)ring / (float)kRings + flow);
             const float v1 = mirror((float)(ring + 1) / (float)kRings + flow);
             // Alpha along the funnel: in from nothing at the camera,
-            // and OUT to full strength at the far end (owner,
-            // 2026-11-30): the streaks meet the earth at full alpha
-            // there, so the funnel's middle circle blends into the
-            // ground instead of cutting off as a faint rim.
-            static const uint32_t kRingAlpha[kRings + 1] = {0u, 170u, 215u, 255u};
+            // peak in the middle, and OUT to invisible at the tip
+            // (owner, 2026-12-01): the far rim -- the circle in the
+            // middle of the view -- must fade to 0% opacity so it
+            // blends into the earth instead of ending as a harsh
+            // circle. (An earlier change ran this ramp the wrong way,
+            // to full alpha at the tip; that is undone here.)
+            static const uint32_t kRingAlpha[kRings + 1] = {0u, 165u, 130u, 60u, 0u};
             const uint32_t col0 = 0x00FFFFFFu | (kRingAlpha[ring] << 24);
             const uint32_t col1 = 0x00FFFFFFu | (kRingAlpha[ring + 1] << 24);
             const float c0 = fastCos(a0), s0 = fastSin(a0);
