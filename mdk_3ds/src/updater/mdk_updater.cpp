@@ -33,9 +33,11 @@ void updater_host_log(const char* msg) {
 void updater_host_local_version(int out[3]) {
     // MDK's version triple for the fallback comparison. The archive.org
     // path does not use it (identity by size/mtime); keep it honest.
+    // Moves with cia/VERSION (build_cia.sh packs the same numbers
+    // into the title version). Bump both, per release.
     out[0] = 1;
     out[1] = 0;
-    out[2] = 0;
+    out[2] = 1;
 }
 
 namespace mdk {
