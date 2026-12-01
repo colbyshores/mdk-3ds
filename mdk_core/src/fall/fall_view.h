@@ -79,11 +79,6 @@ class FallSim;
 struct FallViewOptions {
     // The 3DS's way (see the header). Its haze is a 300 x 90 image.
     bool lean = false;
-    // DEVIATION (owner, 2026-11-29; branch feat/skydive-air-funnel,
-    // not the stock game): the air (the lean haze image) is drawn on
-    // an invisible funnel around the fall instead of flat on the
-    // canvas, and the funnel turns clockwise seen from the camera.
-    bool funnel = false;
 };
 
 class FallView {
@@ -143,10 +138,6 @@ private:
     void queueTrails(MdkRenderer renderer, const FallSim& sim);
     // The lean way's canvas parts.
     void canvasHaze(MdkRenderer renderer, const FallSim& sim, float width);
-    // The funnel deviation (options_.funnel): refresh the lean haze
-    // image (canvasHaze's update half) and queue the funnel mesh.
-    void updateHazeTexture(const FallSim& sim);
-    void queueFunnel(const FallSim& sim, const formats::Vec3f& camera);
     void canvasRadar(MdkRenderer renderer, const FallSim& sim, float width);
     void canvasTrails(MdkRenderer renderer, const FallSim& sim, float width);
     void canvasTriangle(MdkRenderer renderer, const formats::Vec3f* points, const formats::Vec3f& camera,
@@ -183,8 +174,6 @@ private:
     int32_t hazeHeight_ = 0;
     int32_t hazeShownFrame_ = -1;
     int32_t hazeShownLevel_ = -1;
-    int32_t funnelMesh_ = -1;
-    std::vector<Vertex> funnel_;
     int32_t backMesh_ = -1;
     int32_t radarMesh_ = -1;
     int32_t trailMesh_ = -1;
