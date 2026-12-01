@@ -527,6 +527,9 @@ flow::Screen runFrontScreens3ds(FrontScreens3ds* front) {
                 const mdk::UpdaterState nowState = mdk::updaterState();
                 if (nowState != lastLogged) {
                     mdk::log3dsPrintf("updater: state %d", (int)nowState);
+                    if (nowState == mdk::UpdaterState::Failed) {
+                        mdk::log3dsPrintf("updater: failed: %s", mdk::updaterErrorText());
+                    }
                     lastLogged = nowState;
                 }
             }

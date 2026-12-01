@@ -41,6 +41,10 @@ void updaterCancel();
 void updaterProgress(uint64_t* done, uint64_t* total);
 // The remote version text when an update is available ("" otherwise).
 const char* updaterVersionText();
+// The library's failure detail ("" when not failed): the menu logs it
+// once on entering Failed, so a hardware log says WHY, not just that.
+const char* updaterErrorText();
+
 // Relaunch into the installed build (does not return on success).
 void updaterRelaunchNow();
 

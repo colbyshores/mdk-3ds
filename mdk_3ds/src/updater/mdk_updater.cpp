@@ -174,6 +174,19 @@ const char* updaterVersionText() {
     return "";
 }
 
+const char* updaterErrorText() {
+#ifdef THREEDS_UPDATER
+    static char text[80] = "";
+    if (g_updaterUp) {
+        UpdaterResult result;
+        updater_get_result(&result);
+        snprintf(text, sizeof(text), "%s", result.error_text);
+        return text;
+    }
+#endif
+    return "";
+}
+
 void updaterRelaunchNow() {
 #ifdef THREEDS_UPDATER
     if (g_updaterUp) {
