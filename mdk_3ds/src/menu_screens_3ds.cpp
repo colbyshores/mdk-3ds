@@ -450,6 +450,7 @@ flow::Screen runFrontScreens3ds(FrontScreens3ds* front) {
 
     double last = front->now();
     bool slidesLoading = false;
+    bool relaunchQuit = false;   // updater: quit so the new build starts
     // Every button counts as held on the first frame: the press that left the
     // last screen (A on the START menu's MAIN MENU) must not choose here too.
     u32 prevHeld = 0xFFFFFFFFu;
@@ -554,8 +555,8 @@ flow::Screen runFrontScreens3ds(FrontScreens3ds* front) {
                     // mid-write is exactly what must not happen.
                     break;
                 case mdk::UpdaterState::ReadyToRelaunch:
-                    if ((pressed & KEY_A) != 0) {
-                        mdk::updaterRelaunchNow();
+                    if ((pressed & KEY_A) != 0 && mdk::updaterRelaunchNow()) {
+                        relaunchQuit = true;   // chainloader set: quit normally (below)
                     }
                     break;
                 default:
@@ -752,6 +753,10 @@ flow::Screen runFrontScreens3ds(FrontScreens3ds* front) {
             log3dsPrintf("flow: skipped %s (package #%d not ported)",
                          flow::GameFlow::screenName(trail.skipped[i]),
                          (int)flow::GameFlow::screenPackage(trail.skipped[i]));
+        }
+        if (relaunchQuit) {
+            front->exitReason = "updater relaunch";
+            break;
         }
         shown = settle(shown);
         if (shown == flow::Screen::Fall) {

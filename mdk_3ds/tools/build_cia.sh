@@ -103,8 +103,16 @@ if grep -q "@ROMFS_DIR@" "$TMP_RSF"; then
     exit 2
 fi
 
-# The release's title version (owner, 2026-11-30): 1.0. Bump on release.
-CIA_VERSION="1024"  # packed title version 1.0.0 (major<<10)
+# The release's title version, from cia/VERSION (major.minor.micro),
+# packed as makerom wants it: major<<10 | minor<<4 | micro. AM
+# refuses an install whose version is not newer than the installed
+# one, so every release MUST bump this (the updater's local triple
+# in src/updater/mdk_updater.cpp moves with it).
+_v=$(cat "$(dirname "$RSF_SRC")/VERSION")
+IFS=. read -r _maj _min _mic <<EOF
+$_v
+EOF
+CIA_VERSION=$(( (_maj << 10) | (_min << 4) | _mic ))
 echo "build_cia: $MAKEROM -f cia -o $OUT (version $CIA_VERSION)"
 "$MAKEROM" -f cia -o "$OUT" \
     -ver "$CIA_VERSION" \

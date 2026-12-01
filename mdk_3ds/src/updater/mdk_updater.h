@@ -48,7 +48,8 @@ const char* updaterErrorText();
 // distinguishes TLS from HTTP from a short read when the text cannot.
 int32_t updaterErrorCode();
 
-// Relaunch into the installed build (does not return on success).
-void updaterRelaunchNow();
+// Set the chainloader to this title; returns true when the game
+// should now quit normally so the freshly installed build starts.
+bool updaterRelaunchNow();
 
 } // namespace mdk

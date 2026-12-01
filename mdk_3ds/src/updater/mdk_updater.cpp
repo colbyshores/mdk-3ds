@@ -198,12 +198,14 @@ int32_t updaterErrorCode() {
     return 0;
 }
 
-void updaterRelaunchNow() {
+bool updaterRelaunchNow() {
 #ifdef THREEDS_UPDATER
     if (g_updaterUp) {
         updater_relaunch();
+        return true;
     }
 #endif
+    return false;
 }
 
 } // namespace mdk
