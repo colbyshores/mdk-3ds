@@ -37,7 +37,7 @@ void updater_host_local_version(int out[3]) {
     // into the title version). Bump both, per release.
     out[0] = 1;
     out[1] = 0;
-    out[2] = 3;
+    out[2] = 4;
 }
 
 namespace mdk {
