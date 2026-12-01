@@ -187,6 +187,17 @@ const char* updaterErrorText() {
     return "";
 }
 
+int32_t updaterErrorCode() {
+#ifdef THREEDS_UPDATER
+    if (g_updaterUp) {
+        UpdaterResult result;
+        updater_get_result(&result);
+        return (int32_t)result.error;
+    }
+#endif
+    return 0;
+}
+
 void updaterRelaunchNow() {
 #ifdef THREEDS_UPDATER
     if (g_updaterUp) {

@@ -44,6 +44,9 @@ const char* updaterVersionText();
 // The library's failure detail ("" when not failed): the menu logs it
 // once on entering Failed, so a hardware log says WHY, not just that.
 const char* updaterErrorText();
+// The library's UpdaterError code for the same failure (0 when none):
+// distinguishes TLS from HTTP from a short read when the text cannot.
+int32_t updaterErrorCode();
 
 // Relaunch into the installed build (does not return on success).
 void updaterRelaunchNow();
