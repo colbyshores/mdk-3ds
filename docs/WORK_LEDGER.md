@@ -5961,3 +5961,11 @@ What is worse, plainly:
 - **Why (owner):** the 1.0.5 smoke log could not prove which build ran -- 1.0.4 and 1.0.5 log identically on that path.
 - **Evidence:** 3DS build clean; gates as before; fresh read-only review: nothing (C++ linkage resolves with and without `THREEDS_UPDATER`; logged after `log3dsOpen`).
 - **Commit:** this entry's commit on `main`, before the 1.0.5 CIA is rebuilt (not pushed).
+
+## 2026-12-01 -- release 1.0.5 on archive.org, after an appliance soak
+
+- **What:** the 1.0.5 CIA built from `3638349d` (version 1029, 245,818,304 bytes, SHA-256 `8f87362125944f15f8a97f0a75c17ff7d2f9a2ff93447b19ff8073b0116bf0b1`, md5 `1077956bbb2b23b20ac922ae74fd85c0`) is `mdk.cia` on archive.org item `mdk-3ds`, live 21:35 UTC; the item description's SHA-256 was swapped to it. GitHub not updated (owner to decide).
+- **Soak (Old 3DS appliance `old3ds-lan167`, throwaway `throwaway/soak-hw`, harness tag + a `MAINCAP` knob clamping main to the CIA's 32,653,312):** 9 FRESH cycles -- level routes 3-8 with HD, doubled L4 and L7, and a menu-to-New-Game run with the updater live. No FATAL, no `WARNING: main heap`, no new Luma dump (newest stays #37). Peak main 22.8-25.5 MB (margin 7.2-9.8 MB); lowest linear free 4.01 MB (L8). `mem[menus-done] used=713568` with the updater released. Gap: the L7 route does not reach CDANT_5; covered by the owner's 1.0.4/1.0.5 runs (1.0.5 LEVEL7 peak 27.38 MB).
+- **Found, not fixed:** the appliance's update check failed `BADCERT_EXPIRED`; archive.org's chain verifies against the embedded bundle from the workstation (Go Daddy G2, to 2037), so the appliance clock is the likely cause (the leaf expires Feb 2027). The embedded bundle does NOT verify api.github.com/github.com today (code 20), so the GitHub fallback is dead until the library's CA bundle is regenerated.
+- **Evidence:** public download SHA-256 equals the local build; `modify_metadata` 200 (task 5783684022). Soak logs: session scratchpad `soak/`.
+- **Commit:** this entry's commit on `main` (not pushed).
