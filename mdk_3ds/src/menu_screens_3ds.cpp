@@ -336,6 +336,7 @@ flow::Screen runFrontScreens3ds(FrontScreens3ds* front) {
         fallPause = menu::PauseMenu();
         fall::FallViewOptions options;
         options.lean = true;
+        options.funnel = true;   // the air funnel (feat/skydive-air-funnel)
         const int32_t seed = (int32_t)(uint32_t)svcGetSystemTick();   // the C#'s `new Random()`
         fall::FallScreen::Print print;
         print.line = printLine;

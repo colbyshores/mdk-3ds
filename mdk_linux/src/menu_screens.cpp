@@ -271,6 +271,7 @@ flow::Screen runFrontScreens(FrontScreens* front) {
         fallPause = menu::PauseMenu();
         fall::FallViewOptions options;
         options.lean = front->fallLean;
+        options.funnel = front->fallLean;   // the air funnel rides the lean way (feat/skydive-air-funnel)
         // The C#'s `new Random()` is the clock; a test's --seed or --fixed-step is 1.
         const int32_t seed =
             front->fallSeedSet
