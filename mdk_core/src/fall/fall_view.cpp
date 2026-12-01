@@ -1039,12 +1039,9 @@ void FallView::queueFunnel(const FallSim& sim, const formats::Vec3f& camera) {
             const float u1 = mirror((float)(seg + 1) / (float)kSegments * 2.0f);
             const float v0 = mirror((float)ring / (float)kRings + flow);
             const float v1 = mirror((float)(ring + 1) / (float)kRings + flow);
-            // Alpha along the funnel: in from nothing at the camera,
-            // and OUT to full strength at the far end (owner,
-            // 2026-11-30): the streaks meet the earth at full alpha
-            // there, so the funnel's middle circle blends into the
-            // ground instead of cutting off as a faint rim.
-            static const uint32_t kRingAlpha[kRings + 1] = {0u, 170u, 215u, 255u};
+            // Alpha fades along the funnel (near end in, far end out),
+            // so neither rim reads as a hard ring against the world.
+            static const uint32_t kRingAlpha[kRings + 1] = {0u, 170u, 120u, 36u};
             const uint32_t col0 = 0x00FFFFFFu | (kRingAlpha[ring] << 24);
             const uint32_t col1 = 0x00FFFFFFu | (kRingAlpha[ring + 1] << 24);
             const float c0 = fastCos(a0), s0 = fastSin(a0);
