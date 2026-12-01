@@ -238,6 +238,11 @@ int main(int argc, char** argv) {
     mdk::log3dsPrintf("main: heap split main=%u linear=%u (avail=%u)", (unsigned)envGetHeapSize(),
                       (unsigned)envGetLinearHeapSize(),
                       (unsigned)(envGetHeapSize() + envGetLinearHeapSize()));
+    {
+        int version[3] = {0, 0, 0};
+        mdk::buildVersion(version);
+        mdk::log3dsPrintf("main: MDK 3DS version %d.%d.%d", version[0], version[1], version[2]);
+    }
     mdk::log3dsPrintf("main: FZ/DN ok (fpscr=0x%08lx)",
                       (unsigned long)mdk::vfpReadFpscr());
 

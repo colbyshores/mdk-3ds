@@ -102,6 +102,10 @@ void seedDefaultConfig() {
 }
 } // namespace
 
+void buildVersion(int out[3]) {
+    updater_host_local_version(out);
+}
+
 void updaterInitAndCheck() {
 #ifdef THREEDS_UPDATER
     if (g_updaterUp) {

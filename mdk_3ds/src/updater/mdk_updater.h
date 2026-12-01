@@ -31,6 +31,11 @@ enum class UpdaterState : int32_t {
 // enables checking (the library's opt-in is the host's choice; the
 // player can turn it off in sdmc:/3ds/mdk/updater.cfg, checked=0).
 void updaterInitAndCheck();
+
+// This build's version triple: the one the updater reports, bumped with
+// cia/VERSION (the CIA's title version) every release. main_3ds.cpp logs it
+// at boot, so a pulled log says which build ran (owner, 2026-12-01).
+void buildVersion(int out[3]);
 // Join the worker before networking/music teardown. Idempotent.
 void updaterShutdownNow();
 

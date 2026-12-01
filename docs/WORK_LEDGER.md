@@ -5954,3 +5954,10 @@ What is worse, plainly:
 - **Note:** the updater that runs is the installed build's, so this reaches players from the release after the one that carries it. Workaround until then: HOME, close, restart (the install is complete).
 - **Evidence:** 3DS build clean; gates as before (pre-existing R11 hit only); fresh read-only review: nothing blocking (START maps to the same `keys.accept`, so it is locked too).
 - **Commit:** this entry's commit on `main` (not pushed).
+
+## 2026-12-01 -- the boot log names the build's version
+
+- **What:** `main: MDK 3DS version X.Y.Z` right after `main: heap split`, from `mdk::buildVersion()` (the updater's local triple, bumped with `cia/VERSION` every release).
+- **Why (owner):** the 1.0.5 smoke log could not prove which build ran -- 1.0.4 and 1.0.5 log identically on that path.
+- **Evidence:** 3DS build clean; gates as before; fresh read-only review: nothing (C++ linkage resolves with and without `THREEDS_UPDATER`; logged after `log3dsOpen`).
+- **Commit:** this entry's commit on `main`, before the 1.0.5 CIA is rebuilt (not pushed).
