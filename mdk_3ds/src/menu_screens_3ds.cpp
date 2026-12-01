@@ -703,9 +703,20 @@ flow::Screen runFrontScreens3ds(FrontScreens3ds* front) {
                         snprintf(line, sizeof(line), "UPDATE FAILED - THE GAME PLAYS ON");
                     }
                     if (line[0] != '\0') {
+                        // One uniform scale for every updater line, sized
+                        // so the longest of them (the install warning)
+                        // fits the view: it overflowed both edges at the
+                        // old fixed 1.5 (owner's photo, 2026-11-30).
+                        static const char kLongestLine[] =
+                            "INSTALLING UPDATE - DO NOT TURN OFF THE POWER OR REMOVE THE SD CARD";
+                        const float longest = (float)ui->small.width((const uint8_t*)kLongestLine,
+                                                                     (int32_t)strlen(kLongestLine));
+                        float lineScale = 560.0f / longest;
+                        if (lineScale > 1.5f) lineScale = 1.5f;
                         const int32_t length = (int32_t)strlen(line);
+                        const float rawWidth = (float)ui->small.width((const uint8_t*)line, length);
                         view.text(front->renderer, ui->small, (const uint8_t*)line, length,
-                                  300.0f - ui->small.width((const uint8_t*)line, length) * 0.75f, 348.0f, 1.5f, 1.0f);
+                                  300.0f - rawWidth * lineScale * 0.5f, 348.0f, lineScale, 1.0f);
                     }
                 }
             } else {
