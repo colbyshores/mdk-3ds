@@ -10,6 +10,14 @@ The owner's first play test showed severe stutter on entering a new area, which 
 - **Suspects:** the one-arena pixel stream's blocking finish, GPU-texture LRU eviction, and the 6 MiB HD budget. All three were sized for the Old 3DS.
 - **Method and handoff:** see `docs/WORK_LEDGER.md`, "PAUSE AND HANDOFF (2026-11-21)", item 1.
 
+## The updater's TLS trust anchors are too narrow (2026-12-01)
+
+`mdk_3ds/third_party/3ds-updater/include/3ds_updater/updater_ca.h` embeds two roots (Go Daddy G2, Sectigo R46). Checked from the workstation on 2026-12-01: archive.org verifies against them (root valid to 2037); **api.github.com and github.com do not** (code 20), so the GitHub fallback cannot connect.
+- **Risk:** if archive.org changes certificate authority, every installed copy stops updating and the fix cannot reach players through the updater (manual reinstall only).
+- **Fix:** widen the bundle in the library (a curated Mozilla root subset), add a host check that every default endpoint verifies against it, and ship it in the next release.
+- **Not a build fault:** a console with a wrong clock fails `BADCERT_EXPIRED`/`BADCERT_FUTURE` (the appliance did, 2026-12-01); the check is silent and the game plays.
+- Runbook: vault `20-runbooks/3ds-updater-integration-and-archive-org-release.md`; incident `40-incidents/2026-12-01-updater-held-4mb-main-heap-cia-oom.md`.
+
 ## Testability and the oracle harness
 
 - Oracle/goldens compare fixed table + script fields, not velocity, `alarm_ticks`,
