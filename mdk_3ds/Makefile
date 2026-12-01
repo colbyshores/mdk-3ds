@@ -270,7 +270,7 @@ $(TARGET).3dsx: $(TARGET).elf $(CIA_SMDH) $(CIA_ROMFS)
 # if any populated language slot disagrees.
 #---------------------------------------------------------------------------------
 APP_TITLE        := Murder Death Kill
-APP_DESCRIPTION  := On a good day, only 2.5 million people will die.
+APP_DESCRIPTION  := On a good day, only 2.5 billion people will die.
 APP_AUTHOR       := killprocess
 # UniqueId is the title's identity to the console: change it and an install
 # becomes a SECOND, separate title rather than an update of the first (the old
