@@ -45,6 +45,10 @@ namespace {
 
 #ifdef THREEDS_UPDATER
 bool g_updaterUp = false;
+// Set when the player takes an offered update: the library flips its status
+// to Downloading only on its worker's next poll (25 ms), so updaterBusy()
+// counts the request itself, closing that window for the menu's lock.
+bool g_installAsked = false;
 char g_versionText[24] = "";
 
 const UpdaterHostInfo kHostInfo = {
@@ -123,6 +127,37 @@ void updaterShutdownNow() {
 #endif
 }
 
+void updaterRelease(const char* why) {
+#ifdef THREEDS_UPDATER
+    if (!g_updaterUp) {
+        return;
+    }
+    const int32_t was = (int32_t)updater_status();
+    updater_shutdown();
+    g_updaterUp = false;
+    g_installAsked = false;
+    log3dsPrintf("updater: released (%s; was state %d)", why ? why : "-", (int)was);
+#else
+    (void)why;
+#endif
+}
+
+bool updaterBusy() {
+#ifdef THREEDS_UPDATER
+    if (!g_updaterUp) {
+        return false;
+    }
+    const UpdaterStatus status = updater_status();
+    if (status == UpdaterStatus::Downloading || status == UpdaterStatus::Installing) {
+        return true;
+    }
+    // Taken, not yet picked up by the worker.
+    return g_installAsked && status == UpdaterStatus::UpdateAvailable;
+#else
+    return false;
+#endif
+}
+
 UpdaterState updaterState() {
 #ifdef THREEDS_UPDATER
     if (!g_updaterUp) {
@@ -140,6 +175,7 @@ void updaterStartInstall() {
         UpdaterResult result;
         updater_get_result(&result);
         snprintf(g_versionText, sizeof(g_versionText), "%s", result.version);
+        g_installAsked = true;
         updater_start_install();
     }
 #endif

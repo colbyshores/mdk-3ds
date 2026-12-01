@@ -499,6 +499,13 @@ int main(int argc, char** argv) {
         }
         mdk::heapProbe("menus-done");
     }
+    // The updater is a main-menu feature: no level runs with it up. Its ~4.4 MB
+    // of main heap (the 4 MiB socket buffer, its worker's stack) is what the
+    // 64 MiB mode -- the CIA on either model, every Old 3DS -- does not have
+    // to spare (updater/mdk_updater.h). Idempotent: after the first level it
+    // is already gone. A check still running is cancelled (its transfer
+    // honours the cancel within about a second).
+    mdk::updaterRelease("a level loads");
     // Set when the level is left for the main menu (the START menu's MAIN MENU,
     // or a level that ends into the menu).
     bool toMenu = false;

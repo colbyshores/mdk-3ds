@@ -534,7 +534,18 @@ flow::Screen runFrontScreens3ds(FrontScreens3ds* front) {
                     }
                     lastLogged = nowState;
                 }
+                // Settled with nothing to offer: its memory goes back now,
+                // not at the level load (updater/mdk_updater.h). An offered
+                // update stays up until the player takes it or starts a game.
+                if (nowState == mdk::UpdaterState::UpToDate ||
+                    nowState == mdk::UpdaterState::Failed ||
+                    nowState == mdk::UpdaterState::Cancelled) {
+                    mdk::updaterRelease("the check settled");
+                }
             }
+            // Read before the prompt below: B's cancel flips the state at
+            // once, and that same press must not also reach the menu.
+            const bool updateBusy = mdk::updaterBusy();
             // The self-updater's prompt (updater/mdk_updater.h): Y takes
             // an offered update, B cancels a download, A relaunches into
             // an installed one. Its work is all on its own thread.
@@ -561,6 +572,16 @@ flow::Screen runFrontScreens3ds(FrontScreens3ds* front) {
                     break;
                 default:
                     break;
+            }
+            // No game starts while an update downloads or installs (owner):
+            // the level load releases the updater, which would cancel the
+            // download or stop the install mid-write. The menu still runs;
+            // only its choices wait. B still cancels a download (above), and
+            // that press is the updater's alone. Y taking an update locks the
+            // menu in the same frame.
+            if (updateBusy || mdk::updaterBusy()) {
+                keys.accept = false;
+                keys.back = false;
             }
             next = mainMenu->frame(keys, elapsed);
             menuMusicFrame(elapsed);

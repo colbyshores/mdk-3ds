@@ -34,6 +34,27 @@ void updaterInitAndCheck();
 // Join the worker before networking/music teardown. Idempotent.
 void updaterShutdownNow();
 
+// Give the updater's memory back to the game: the same teardown as
+// updaterShutdownNow (worker joined, soc/AM/curl closed), logged with the
+// reason and the state it was in. The updater is a main-menu feature and
+// holds ~4.4 MB of the MAIN heap while up (mem[renderer] 0.71 MB before
+// it, 5.12 MB with it) -- the 4 MiB socket buffer
+// (memalign'd at init, given to socInit) and its 128 KiB worker stack --
+// which the 64 MiB mode (the CIA, and every Old 3DS) cannot spare in a
+// level: with it resident the owner's CIA ran out of main heap in LEVEL4
+// at spawn and in LEVEL7 at CDANT_5 (2026-12-01). Called before every
+// level load (main_3ds.cpp) and from the main menu once a check has
+// settled with nothing to offer. Idempotent; once released it is not
+// brought back this session (one check per boot, as before).
+void updaterRelease(const char* why);
+
+// True while an update is downloading or installing. The menu starts no
+// game until it has completed (ReadyToRelaunch), been cancelled (B during
+// the download) or failed (owner, 2026-12-01): a level load releases the
+// updater, which would otherwise cancel the download or stop an install
+// mid-write.
+bool updaterBusy();
+
 UpdaterState updaterState();
 void updaterStartInstall();
 void updaterCancel();
