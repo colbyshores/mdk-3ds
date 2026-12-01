@@ -925,6 +925,21 @@ void FallView::updateHazeTexture(const FallSim& sim) {
             texel[1] = 0xFF;
             texel[2] = 0xFF;
             texel[3] = b <= kHazeLevels ? alphas[b] : 0;
+            if (options_.funnel && hazeHeight_ > 1) {
+                // The funnel's tip fade, baked into the texture (the
+                // 3DS scene stage 0 ignores vertex alpha). PROVEN
+                // orientation (probe, 2026-12-01): image row 0 renders
+                // at the NEAR (outer) end, so the tip -- the circle in
+                // the middle of the view -- reads the LAST rows. Only
+                // those fade: full strength until 70% of the length,
+                // then out to 0 at the tip, so the rim dissolves into
+                // the earth instead of ending as a hard circle.
+                const float v = (float)(i / (size_t)hazeWidth_) / (float)(hazeHeight_ - 1);
+                if (v > 0.7f) {
+                    const float fade = 1.0f - (v - 0.7f) / 0.3f;
+                    texel[3] = (uint8_t)((float)texel[3] * fade + 0.5f);
+                }
+            }
         }
         mdk_render_update_texture(renderer_, hazeTexture_, hazeWidth_, hazeHeight_, hazeRgba_.data());
         hazeShownFrame_ = frame;
