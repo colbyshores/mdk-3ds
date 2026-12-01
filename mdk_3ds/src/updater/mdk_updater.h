@@ -48,11 +48,12 @@ void updaterShutdownNow();
 // brought back this session (one check per boot, as before).
 void updaterRelease(const char* why);
 
-// True while an update is downloading or installing. The menu starts no
-// game until it has completed (ReadyToRelaunch), been cancelled (B during
-// the download) or failed (owner, 2026-12-01): a level load releases the
-// updater, which would otherwise cancel the download or stop an install
-// mid-write.
+// True from the moment an update is taken until the game restarts into it:
+// downloading, installing, and ready to relaunch. The menu starts no game in
+// any of them (owner, 2026-12-01): a level load releases the updater, which
+// would cancel the download or stop an install mid-write, and once installed
+// the only way on is A, the restart into the new version. A cancel (B during
+// the download) or a failure ends it.
 bool updaterBusy();
 
 UpdaterState updaterState();

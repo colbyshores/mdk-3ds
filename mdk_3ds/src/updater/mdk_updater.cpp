@@ -148,7 +148,8 @@ bool updaterBusy() {
         return false;
     }
     const UpdaterStatus status = updater_status();
-    if (status == UpdaterStatus::Downloading || status == UpdaterStatus::Installing) {
+    if (status == UpdaterStatus::Downloading || status == UpdaterStatus::Installing ||
+        status == UpdaterStatus::ReadyToRelaunch) {
         return true;
     }
     // Taken, not yet picked up by the worker.

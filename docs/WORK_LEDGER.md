@@ -5946,3 +5946,11 @@ What is worse, plainly:
 - **Cost:** one `mallinfo()` and a compare per level entered from the front screens; nothing per frame.
 - **Evidence:** 3DS build clean; standalone heap tests 0 failures; full host suite (`make -C tests/scripts test`) exit 0; fresh read-only review: no defects. Contract gates as before (the R11 screen's pre-existing `done * 100 / total` hit is unchanged).
 - **Commit:** this entry's commit on `main` (not pushed).
+
+## 2026-12-01 -- "PRESS A TO RESTART" did nothing after an update installed
+
+- **What:** `menu_screens_3ds.cpp` acts on the relaunch press (exitReason `updater relaunch`, break to the ordinary exit) before the loop's no-event `continue`, instead of only after a menu event; `updaterBusy()` also covers `ReadyToRelaunch`, so the menu stays locked after the install and A belongs to the restart alone (owner).
+- **Why:** owner's New 3DS, CIA `mdk-1.0.3-newcode` updating to 1.0.4 from archive.org: the install completed, the prompt showed, A did nothing. `relaunchQuit` was set by A but checked only after `if (next == Event::None) continue;`, so it took a menu event in the same frame (A also selecting an item) for the quit to happen -- which is how the 11-30 Old 3DS validation passed. The rest of the update flow worked (owner: "other than that it looks good").
+- **Note:** the updater that runs is the installed build's, so this reaches players from the release after the one that carries it. Workaround until then: HOME, close, restart (the install is complete).
+- **Evidence:** 3DS build clean; gates as before (pre-existing R11 hit only); fresh read-only review: nothing blocking (START maps to the same `keys.accept`, so it is locked too).
+- **Commit:** this entry's commit on `main` (not pushed).

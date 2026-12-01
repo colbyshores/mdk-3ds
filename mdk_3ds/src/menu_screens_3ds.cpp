@@ -573,9 +573,10 @@ flow::Screen runFrontScreens3ds(FrontScreens3ds* front) {
                 default:
                     break;
             }
-            // No game starts while an update downloads or installs (owner):
-            // the level load releases the updater, which would cancel the
-            // download or stop the install mid-write. The menu still runs;
+            // No game starts while an update downloads, installs or waits for
+            // its restart (owner): the level load releases the updater, which
+            // would cancel the download or stop the install mid-write, and once
+            // installed A belongs to the restart alone. The menu still runs;
             // only its choices wait. B still cancels a download (above), and
             // that press is the updater's alone. Y taking an update locks the
             // menu in the same frame.
@@ -763,6 +764,15 @@ flow::Screen runFrontScreens3ds(FrontScreens3ds* front) {
         if (runEnded3ds(*front->frame, &front->exitReason)) {
             break;
         }
+        // A on "PRESS A TO RESTART": the chainloader is set, so quit now through
+        // the closes below and the caller's ordinary exit, and the installed
+        // version starts. Before the no-event skip: the menu is locked in that
+        // state, so the press never makes a menu event of its own (owner,
+        // 2026-12-01: it was checked only after one, and A did nothing).
+        if (relaunchQuit) {
+            front->exitReason = "updater relaunch";
+            break;
+        }
         if (next == flow::Event::None) {
             continue;
         }
@@ -785,10 +795,6 @@ flow::Screen runFrontScreens3ds(FrontScreens3ds* front) {
             log3dsPrintf("flow: skipped %s (package #%d not ported)",
                          flow::GameFlow::screenName(trail.skipped[i]),
                          (int)flow::GameFlow::screenPackage(trail.skipped[i]));
-        }
-        if (relaunchQuit) {
-            front->exitReason = "updater relaunch";
-            break;
         }
         shown = settle(shown);
         if (shown == flow::Screen::Fall) {
