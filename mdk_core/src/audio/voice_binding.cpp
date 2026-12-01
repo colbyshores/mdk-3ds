@@ -59,9 +59,31 @@ int32_t VoiceBinder::boundCount() const {
     return n;
 }
 
-int32_t VoiceBinder::pick(int32_t first, int32_t count, bool evict) const {
+void VoiceBinder::setPrioritySounds(const Sound* const* sounds, int32_t count) {
+    priorityCount_ = 0;
+    for (int32_t i = 0; i < count && priorityCount_ < kMaxPrioritySounds; i++) {
+        if (sounds[i] != nullptr) {
+            prioritySounds_[priorityCount_++] = sounds[i];
+        }
+    }
+}
+
+bool VoiceBinder::isHighPriority(const Sound* sound) const {
+    if (sound == nullptr) {
+        return false;
+    }
+    for (int32_t i = 0; i < priorityCount_; i++) {
+        if (prioritySounds_[i] == sound) {
+            return true;
+        }
+    }
+    return false;
+}
+
+int32_t VoiceBinder::pick(int32_t first, int32_t count, bool evict, bool claimingHigh) const {
     int32_t draining = -1;
-    int32_t oldest = -1;
+    int32_t oldest = -1;       // oldest claim overall
+    int32_t oldestPlain = -1;  // oldest claim that is not high priority
     for (int32_t c = first; c < first + count; c++) {
         const Channel& ch = channels_[c];
         if (ch.voice == 0 && !ch.draining) {
@@ -72,14 +94,25 @@ int32_t VoiceBinder::pick(int32_t first, int32_t count, bool evict) const {
             if (draining < 0 || ch.claimed < channels_[draining].claimed) {
                 draining = c;
             }
-        } else if (oldest < 0 || ch.claimed < channels_[oldest].claimed) {
-            oldest = c;
+        } else {
+            if (oldest < 0 || ch.claimed < channels_[oldest].claimed) {
+                oldest = c;
+            }
+            if (!ch.high && (oldestPlain < 0 || ch.claimed < channels_[oldestPlain].claimed)) {
+                oldestPlain = c;
+            }
         }
     }
     if (draining >= 0) {
         return draining;
     }
-    return evict ? oldest : -1;
+    if (!evict) {
+        return -1;
+    }
+    // A high-priority voice takes the oldest plain claim, else (a pool
+    // full of its own kind) the oldest claim. A plain voice never takes
+    // a high-priority channel: it waits (or stays silent) instead.
+    return claimingHigh ? (oldestPlain >= 0 ? oldestPlain : oldest) : oldestPlain;
 }
 
 void VoiceBinder::remember(int32_t voiceId) {
@@ -107,6 +140,7 @@ void VoiceBinder::bind(int32_t c, const SoundDevice::Voice& voice, bool rebind) 
         }
     }
     ch.voice = voice.id;
+    ch.high = isHighPriority(voice.sound);
     ch.claimed = ++serial_;
     ch.draining = false;
     ch.cut = false;
@@ -218,15 +252,29 @@ void VoiceBinder::sync(const SoundDevice& device, const bool* sounding) {
         const bool music = voice.bus == SoundDevice::Music;
         const int32_t first = music ? kFirstMusicChannel : 0;
         const int32_t count = music ? kMusicChannels : kEffectChannels;
-        const int32_t c = pick(first, count, true);
+        const int32_t c = pick(first, count, true, isHighPriority(voice.sound));
+        if (c < 0) {
+            // Every channel holds a higher-priority voice: this one
+            // waits (a loop) or stays silent (a one-shot).
+            if (voice.looping) {
+                remember(voice.id);
+            }
+            continue;
+        }
         bind(c, voice, false);
         stats_.binds++;
     }
 
     // 5. Evicted looping voices come back to IDLE channels only (a draining
-    //    channel is still finishing a sound, and a bound one is somebody's), the
-    //    longest-waiting first.
+    //    channel is still finishing a sound, and a bound one is somebody's),
+    //    high-priority voices first, then the longest-waiting.
+    for (int32_t pass = 0; pass < 2; pass++) {
     for (int32_t i = 0; i < waitingCount_;) {
+        const SoundDevice::Voice* wv = find(device, waiting_[i]);
+        if ((pass == 0) != (wv != nullptr && isHighPriority(wv->sound))) {
+            i++;
+            continue;
+        }
         const SoundDevice::Voice* voice = find(device, waiting_[i]);
         const bool music = voice != nullptr && voice->bus == SoundDevice::Music;
         const int32_t first = music ? kFirstMusicChannel : 0;
@@ -245,6 +293,7 @@ void VoiceBinder::sync(const SoundDevice& device, const bool* sounding) {
         forgetWaiting(i);
         bind(idle, *voice, true);
         stats_.rebinds++;
+    }
     }
 
     adopting_ = false;

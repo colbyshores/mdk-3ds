@@ -360,6 +360,40 @@ audio::Sound shortSound(int32_t frames) {
     return s;
 }
 
+// Priority voices (owner, 2026-11-30): a registered sound (the chain gun,
+// an explosion) can always take a channel; a plain voice never takes one
+// from it.
+void testPriorityVoices() {
+    const audio::Sound plain = longSound();
+    const audio::Sound gun = longSound();
+    audio::SoundDevice d;
+    d.setSampleMix(false);
+    audio::VoiceBinder binder;
+    const audio::Sound* high[] = {&gun};
+    binder.setPrioritySounds(high, 1);
+    check("registered sound is high priority", binder.isHighPriority(&gun));
+    check("unregistered sound is not", !binder.isHighPriority(&plain));
+    // Fill the pool with plain loops; a gun voice then takes the oldest
+    // plain claim instead of going silent.
+    int32_t ids[8];
+    for (int32_t i = 0; i < 8; i++) {
+        ids[i] = d.play(entryOf(plain, true), 1.0f);
+        binder.sync(d, nullptr);
+        d.update(1.0f / 60.0f);
+    }
+    const int32_t g = d.play(entryOf(gun, true), 1.0f);
+    binder.sync(d, nullptr);
+    expectInt("the gun takes channel 0 from the oldest plain voice", binder.channelOf(g), 0);
+    expectInt("the evicted plain voice lost its channel", binder.channelOf(ids[0]), -1);
+    check("the channel is marked high priority", binder.channel(0).high);
+    // A plain voice now finds every channel taken: it must not evict the
+    // gun, and with the other seven plain it stays unbound but alive.
+    const int32_t late = d.play(entryOf(plain, false), 1.0f);
+    binder.sync(d, nullptr);
+    check("a plain voice never evicts the gun", binder.channelOf(g) == 0);
+    check("the late plain voice is still playing logically", d.isPlaying(late));
+}
+
 void testAllocation() {
     const audio::Sound snd = longSound();
     audio::SoundDevice d;
@@ -646,6 +680,7 @@ int runVoiceBindingTests() {
     testDeviceWithoutTheMixKeepsTheLifecycle();
     testEndedIsNotStopped();
     testAllocation();
+    testPriorityVoices();
     testEvictionNeverEndsALogicalVoice();
     testReleaseOnEnd();
     testLoopingVoiceComesBack();

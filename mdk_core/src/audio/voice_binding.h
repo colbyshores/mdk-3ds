@@ -83,6 +83,8 @@ public:
         int32_t frames = 0;
         int32_t sampleRate = 0;
         bool looping = false;
+        bool high = false;       // a priority voice (chain gun, explosions)
+
         // The mix and the rate, from the shared laws: the pan law over the voice's
         // gain, the bus's gain and the master gain, and sampleRate x pitch. Valid
         // while `voice` != 0; `mixChanged` says they differ from the last sync's.
@@ -119,6 +121,17 @@ public:
     // finds no script assets keeps the standalone mixer and its live voices).
     void reset();
 
+    // PRIORITY VOICES (owner, 2026-11-30): the chain gun and explosions
+    // must never be drowned out. A voice whose Sound is registered here
+    // is HIGH priority: it may evict the oldest non-high claim, and a
+    // normal voice may never evict it. The backend registers the
+    // level's high-priority sounds by pointer at load (names are the
+    // frontend's business; identity is all the binder needs). At most
+    // kMaxPrioritySounds; re-registering replaces the set.
+    static constexpr int32_t kMaxPrioritySounds = 16;
+    void setPrioritySounds(const Sound* const* sounds, int32_t count);
+    bool isHighPriority(const Sound* sound) const;
+
     // Bring the channels in line with `device`. `sounding[c]` is whether channel
     // c is still producing sound (ndspChnIsPlaying), read before this call; it
     // only matters for draining channels, which become idle once it is false.
@@ -138,13 +151,15 @@ private:
     static const SoundDevice::Voice* find(const SoundDevice& device, int32_t id);
     // A channel of the pool [first, first + count) for a new claim: idle, else
     // draining, else (if `evict`) the oldest claim; -1 when none qualifies.
-    int32_t pick(int32_t first, int32_t count, bool evict) const;
+    int32_t pick(int32_t first, int32_t count, bool evict, bool claimingHigh) const;
     // Bind `voice` to channel `c` (evicting whatever is there).
     void bind(int32_t c, const SoundDevice::Voice& voice, bool rebind);
     void remember(int32_t voiceId);
     void forgetWaiting(int32_t index);
     void computeMix(Channel& ch, const SoundDevice& device, const SoundDevice::Voice& voice);
 
+    const Sound* prioritySounds_[kMaxPrioritySounds] = {};
+    int32_t priorityCount_ = 0;
     Channel channels_[kChannels];
     // Evicted looping voices, oldest eviction first. At most kMaxVoices are alive.
     int32_t waiting_[SoundDevice::kMaxVoices];
