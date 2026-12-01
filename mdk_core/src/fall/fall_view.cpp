@@ -924,21 +924,7 @@ void FallView::updateHazeTexture(const FallSim& sim) {
             texel[0] = 0xFF;
             texel[1] = 0xFF;
             texel[2] = 0xFF;
-            uint32_t alpha = b <= kHazeLevels ? alphas[b] : 0;
-            if (options_.funnel && hazeHeight_ > 1) {
-                // The funnel's length fade, baked into the texture
-                // (owner, 2026-12-01): the 3DS scene stage 0 REPLACEs
-                // from the texture and ignores vertex alpha entirely,
-                // so the per-vertex fade that worked on Vulkan never
-                // existed on hardware -- the tip kept its hard rim.
-                // The stored image samples flipped (the scene v
-                // transform), so the tip reads the LAST rows: alpha
-                // runs out to 0 at the image's v=1 end.
-                const float v = 1.0f - (float)(i / (size_t)hazeWidth_) / (float)(hazeHeight_ - 1);
-                const float fade = v < 0.8f ? 1.0f : 1.0f - (v - 0.8f) / 0.2f;
-                alpha = (uint32_t)((float)alpha * fade + 0.5f);
-            }
-            texel[3] = (uint8_t)alpha;
+            texel[3] = b <= kHazeLevels ? alphas[b] : 0;
         }
         mdk_render_update_texture(renderer_, hazeTexture_, hazeWidth_, hazeHeight_, hazeRgba_.data());
         hazeShownFrame_ = frame;
