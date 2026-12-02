@@ -36,6 +36,7 @@
 #include "game/viewer_saves.h"
 #include "game/screen_view.h"
 #include "game/stats_screen.h"
+#include "platform/bottom_screen_3ds.h"
 #include "platform/controls_3ds.h"
 #include "platform/input_3ds.h"
 #include "updater/mdk_updater.h"
@@ -475,6 +476,7 @@ flow::Screen runFrontScreens3ds(FrontScreens3ds* front) {
         const double now = front->now();
         if (*front->resumePending) {
             *front->resumePending = false;
+            bottomScreenLight(false);   // back in front: dark again
             last = now;
             log3dsPrintf("lifecycle: woke; frame clock rebased");
         }

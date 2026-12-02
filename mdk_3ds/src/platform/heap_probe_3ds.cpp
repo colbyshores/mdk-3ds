@@ -9,6 +9,7 @@
 #include <new>
 #include <stdlib.h>
 
+#include "platform/bottom_screen_3ds.h"
 #include "platform/log_3ds.h"
 
 namespace mdk {
@@ -102,6 +103,7 @@ void onHeapExhausted() {
     heapProbe("OOM");
     mdk::log3dsPrintf("FATAL: operator new failed -- the main heap is exhausted");
     mdk::log3dsClose();
+    bottomScreenRestore();   // HOME must not inherit a dark bottom screen
     abort();
 }
 
@@ -111,6 +113,7 @@ void onHeapExhaustedSized(size_t bytes) {
     heapLogRefusal("operator new", bytes);
     mdk::log3dsPrintf("FATAL: operator new failed -- the main heap is exhausted");
     mdk::log3dsClose();
+    bottomScreenRestore();   // HOME must not inherit a dark bottom screen
     abort();
 }
 

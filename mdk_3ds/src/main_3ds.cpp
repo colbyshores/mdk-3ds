@@ -121,6 +121,7 @@
 #include "render/render_c3d_hd_set.h"
 #include "render/render_c3d_mirror.h"
 #include "platform/clock_3ds.h"
+#include "platform/bottom_screen_3ds.h"
 #include "platform/heap_probe_3ds.h"
 #include "platform/heap_split_policy.h"
 #include "stream_3ds.h"
@@ -187,7 +188,16 @@ int main(int argc, char** argv) {
     aptHook(&s_lifecycleCookie,
             [](APT_HookType hook, void*) {
                 if (hook == APTHOOK_ONWAKEUP || hook == APTHOOK_ONRESTORE) {
+                    // The bottom screen goes dark again where the frame loops
+                    // take this flag -- on the main thread, with the game in
+                    // front -- not here: the wake hook runs on APT's thread and
+                    // fires while MDK sits suspended behind HOME too (review).
                     g_resumePending = true;
+                } else if (hook == APTHOOK_ONSUSPEND) {
+                    // The HOME menu gets its bottom screen lit (main thread,
+                    // inside aptMainLoop; platform/bottom_screen_3ds.h). Sleep
+                    // needs nothing: the LCDs go off with it.
+                    mdk::bottomScreenLight(true);
                 }
             },
             nullptr);
@@ -275,6 +285,10 @@ int main(int argc, char** argv) {
     // not apply to the 3DS; the hardware's own stereoscopic is used
     // instead, and the slider's depth comes from osGet3DSliderState().
     gfxSet3D(true);
+    // MDK draws on the top screen only: the bottom one's backlight goes off
+    // while the game shows (platform/bottom_screen_3ds.h). Every gfxExit
+    // below is preceded by bottomScreenRestore.
+    mdk::bottomScreenOff();
 
     // The game's data. The RomFS holds the MDK data staged at build time,
     // and the file system seam is what makes the case-insensitive path
@@ -324,6 +338,7 @@ int main(int argc, char** argv) {
         mdk::log3dsPrintf("renderer creation FAILED");
         mdk::streamWorkerStop();
         mdk::log3dsClose();
+        mdk::bottomScreenRestore();
         gfxExit();
         return 1;
     }
@@ -364,6 +379,7 @@ int main(int argc, char** argv) {
         mdk::romfsFileSystemExit();
         mdk::streamWorkerStop();
         mdk::log3dsClose();
+        mdk::bottomScreenRestore();
         gfxExit();
         return 0;
     }
@@ -1697,6 +1713,7 @@ int main(int argc, char** argv) {
             // Rebase explicitly (the clamp below stays as the backstop
             // for every other long frame).
             g_resumePending = false;
+            mdk::bottomScreenLight(false);   // back in front: dark again
             last = now;
             mdk::log3dsPrintf("lifecycle: woke; frame clock rebased");
         }
@@ -3472,6 +3489,8 @@ int main(int argc, char** argv) {
     // card's filesystem down, and a FILE* opened on it cannot be flushed
     // afterwards -- the final line would be silently lost.
     mdk::log3dsClose();
+    // The bottom screen lit again for whatever runs next.
+    mdk::bottomScreenRestore();
     gfxExit();
     return 0;
 }

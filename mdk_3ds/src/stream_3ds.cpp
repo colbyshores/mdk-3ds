@@ -9,6 +9,7 @@
 
 #include "audio/audio_dsp_3ds.h"
 #include "audio/sound_mixer.h"
+#include "platform/bottom_screen_3ds.h"
 #include "platform/input_3ds.h"
 #include "platform/log_3ds.h"
 #include "platform/run_end_3ds.h"
@@ -96,6 +97,7 @@ flow::Event runStream3ds(const Stream3dsFrontend& f, const formats::MdkData& dat
         const double now = streamNow();
         if (*f.resumePending) {
             *f.resumePending = false;
+            bottomScreenLight(false);   // back in front: dark again
             last = now;
             log3dsPrintf("lifecycle: woke; frame clock rebased (stream)");
         }

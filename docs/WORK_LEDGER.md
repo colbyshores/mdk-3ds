@@ -6007,3 +6007,11 @@ What is worse, plainly:
 - **What:** `mdk_3ds/cia/VERSION` 1.0.6 and `updater_host_local_version` 1.0.6 (moved together; AM refuses a same-version install). Carries `3bb3f93e` (the OOM evidence logging) and `edf4e42e` (the heap no longer fragments level by level), verified across the whole campaign on the appliance (entry above).
 - **Why (owner, 2026-12-02):** push to the fork and build; the CIA goes to the owner's 3DS over FTP for a local test first, and to archive.org and GitHub only after that test.
 - **Evidence:** the CIA's hashes and the FTP push below; publication after the owner's test.
+
+## 2026-12-02 -- the bottom screen's backlight is off while MDK runs
+
+- **What:** `platform/bottom_screen_3ds.{h,cpp}`: gsp::Lcd opened after `gfxInitDefault` and the bottom backlight powered off; lit again at the HOME menu (the APT suspend hook, main thread), dark again where the three frame loops take the resume flag (main thread, the game in front), lit before every `gfxExit` (the ordinary exit and both early failures) and in both out-of-memory abort handlers. Sleep needs nothing (the LCDs go off with it).
+- **Why (owner, 2026-12-02):** MDK draws only on the top screen; the bottom one sat black with its backlight on. Rolled into the 1.0.6 build.
+- **Review (fresh read-only):** no blockers. Taken: the wake hook runs on APT's own thread and fires while MDK sits suspended behind HOME, so it only sets the flag and the darkening moved to the frame loops; the header names the real threads. Open to check on hardware: lid sleep/wake in game and from HOME, and an original 2DS (one panel).
+- **Evidence:** 3DS build clean; gates as before (the R11 screen's pre-existing hit only); full host suite green but the frame gate's known environment hash (docs/OPEN_ITEMS.md); `tick1` by hand: all cases match. Test CIA `mdk-1.0.5-heapfix-bottomoff.cia` (numbered 1.0.5 so the updater offers 1.0.6) pushed to the owner's 3DS over FTP for the local test.
+- **Commit:** this entry's commit on `main`.
