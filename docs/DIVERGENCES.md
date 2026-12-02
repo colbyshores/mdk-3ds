@@ -30,6 +30,7 @@ divergences, and rounding that changes behaviour, are fixed and pinned.
 | D6 | Stream: 45 pixels on Kurt | a UV exactly on a texel-row boundary; the matrix grouping's rounding picks the row | rounding (presentation) | accepted | no |
 | D7 | L3 fan room drifts before the save | same as D3 | logic | **resolved by package 8** | as D3 |
 | D8 | What may hide Kurt's sprite: only surfaces between the camera and him, not the walls and floors of his own space | owner decision (fork divergence): upstream's floor-only depth pull replaced by the original's draw-order rule | **deliberate divergence** (owner, 2026-11-27) | **shipped** (fix/kurt-sprite-occlusion) | yes: his gun arm and legs no longer vanish into walls and ledges |
+| D11 | The run/walk badge on the HUD (bottom left) | an owner-requested HUD element the original has not (28b8811d, f2f38ed9) | deliberate | **accepted** (frame golden 2026-12-02) | yes, by design |
 
 ## D1. Kurt's walk and aim: only the trig table
 
@@ -348,6 +349,23 @@ original shows mirror) -- on the console and on this port's Linux build alike.
   mirror panels where they were dark. D9's note on OLYM_7 ("the dark slivers at the pyramid's
   corners drawn on the mirror panels") is reversed by this: the original paints the mirror over
   them. LEVEL5 MUSE_4's dark ring stays over the glass (61 after 18 in the file).
+
+## D11. The run/walk badge (a deliberate divergence)
+
+The owner asked for a run/walk indicator on the HUD (28b8811d, "feat: run/walk HUD icon,
+auto-run on by default", 2026-11-29; f2f38ed9, "no frame around the run/walk badge"). The C#
+original has none, so every frame that shows the HUD differs from the oracle there: in the
+pinned `L3_f1` frame, 140 pixels in one box at x 18-30, y 205-230 (a walking-Kurt icon on the
+dark ground; max delta 74). The frame golden was re-recorded on 2026-12-02 for it
+(`tests/frames/reference.sha256`: the oracle unchanged at `fd0d5dce`, the C++ baseline
+`3e3242b9`, the measured gap 0.051% -> **0.233%** of pixels, all of the increase the badge --
+the ceiling went up, deliberately). The golden had not been re-recorded when the badge landed,
+and the gate's failure was first misread as an environment change (docs/WORK_LEDGER.md,
+2026-12-02).
+
+The Linux frontend finds the icons at `<data>/../assets/run_icons/` or `./assets`: a data
+directory elsewhere draws no badge and the frame silently returns to the old golden -- the
+gate depends on where `MDK_DATA_DIR` sits.
 
 ## What is left
 

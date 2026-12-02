@@ -734,8 +734,20 @@ flow::Screen runFrontScreens3ds(FrontScreens3ds* front) {
                         uint64_t done = 0, total = 0;
                         mdk::updaterProgress(&done, &total);
                         if (total > 0) {
+                            // No `done * 100 / total`: a 64-bit divide is a runtime
+                            // helper on the ARM11 (AGENTS.md R11). The CIA is far under
+                            // 4 GB, so the counts go to 32 bits, which convert to float
+                            // in hardware (a 64-bit count needs a helper too), and
+                            // 100% is only ever shown once the last byte is in.
+                            const uint32_t got = (uint32_t)done;
+                            const uint32_t all = (uint32_t)total;
+                            int percent = 100;
+                            if (got < all) {
+                                percent = (int)(100.0f * ((float)got / (float)all));
+                                percent = percent > 99 ? 99 : percent;
+                            }
                             snprintf(line, sizeof(line), "DOWNLOADING UPDATE %d%% - B CANCELS",
-                                     (int)(done * 100 / total));
+                                     percent);
                         } else {
                             snprintf(line, sizeof(line), "DOWNLOADING UPDATE - B CANCELS");
                         }

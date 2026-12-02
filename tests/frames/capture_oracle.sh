@@ -31,8 +31,14 @@
 #                          worktree add --detach <dir> <hash>) makes that fix's
 #                          frame the reference.
 #   MDK_ORACLE_REV         the commit the oracle is extracted from when
-#                          MDK_ORACLE_ROOT is unset (default d5bb66ec, upstream
-#                          C# 1.1.1; the C# is no longer in the working tree).
+#                          MDK_ORACLE_ROOT is unset. Default 5f9ea5f2: upstream's
+#                          sky fix ("Build the sky's directions from the camera
+#                          axes"), which the C++ ports (887339fc) and the golden
+#                          tests/frames/reference.sha256 was recorded from. It
+#                          was d5bb66ec (C# 1.1.1, before the fix) until
+#                          2026-12-02: an unattended regeneration then built the
+#                          old sky and measured a 2.4% gap that was not the
+#                          C++'s. The C# is no longer in the working tree.
 #   VK_ICD_FILENAMES       the lavapipe ICD, for a GPU-less host
 #
 # Why the namespace: /tmp/.X11-unix and /tmp/.X99-lock belong to another user
@@ -114,7 +120,7 @@ if [ -n "${MDK_ORACLE_ROOT:-}" ]; then
         cp -R "$MDK_ORACLE_ROOT/$item" "$SCRATCH/$item"
     done
 else
-    REV=${MDK_ORACLE_REV:-d5bb66ec}
+    REV=${MDK_ORACLE_REV:-5f9ea5f2}
     # shellcheck disable=SC2086 # the item list is meant to split
     if ! git -C "$ROOT" archive --format=tar "$REV" $ORACLE_ITEMS | tar -x -C "$SCRATCH"; then
         echo "capture_oracle: could not extract $ORACLE_ITEMS from $REV (set MDK_ORACLE_ROOT)" >&2
