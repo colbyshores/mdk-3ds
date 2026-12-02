@@ -318,6 +318,7 @@ flow::Screen runFrontScreens3ds(FrontScreens3ds* front) {
     MdkTextureCensus fallCensusAtOpen;
     MdkTextureCensus fallCensusAtRun;
     bool fallCensusOpen = false;
+    bool fallWasOpen = false;
     auto closeFall = [&]() {
         if (fallAudio) {
             audioDspClose();
@@ -330,7 +331,12 @@ flow::Screen runFrontScreens3ds(FrontScreens3ds* front) {
             fallCensusOpen = false;
         }
         fall->close(front->renderer);
-        heapProbe("fall-close");
+        // Probed only when a fall was open: closeFall also runs on paths where
+        // none was (the flow leaving, the screens' end).
+        if (fallWasOpen) {
+            fallWasOpen = false;
+            heapProbe("fall-close");
+        }
     };
     // C# Show for the fall: a new FallScreen and its output. False when its data
     // did not load: the caller skips it the C#'s way.
@@ -367,6 +373,7 @@ flow::Screen runFrontScreens3ds(FrontScreens3ds* front) {
         log3dsPrintf("flow: the fall before level %d (seed %d, audio %d)", (int)flow.state().level,
                      (int)seed, fallAudio ? 1 : 0);
         heapProbe("fall-open");
+        fallWasOpen = true;
         mdk_render_texture_census(front->renderer, &fallCensusAtRun);
         mdk_render_log_texture_census("fall open", fallCensusAtOpen, fallCensusAtRun);
         fallCensusOpen = true;

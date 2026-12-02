@@ -52,3 +52,18 @@ int32_t mdk_render_finish_expansions(MdkRenderer r);
 // While a phase is named ("load", "play": a string literal; null for none) each
 // make on core 0 is logged with it, up to a cap a phase.
 void mdk_render_texture_census_log(MdkRenderer r, const char* phase);
+
+// THE HD COPIES TABLE IS A LEVEL'S (2026-12-02). One record per HD file -- its
+// path string, a map entry keyed by another copy of the path, the vector that
+// holds them -- made on first sight, mostly DURING play (each arena's window).
+// Kept for the session they were tiny blocks scattered through the middle of
+// the main heap, each one splitting the free space a level leaves: after two
+// levels the fall's 5.6 MB ground could not be allocated with 13 MB free, and
+// the CIA aborted (1.0.5, chain harness 2026-12-02). Called between levels after
+// the level's scope is released: frees the unlinked resident copies and then the
+// whole table. Reads in flight are discarded and the HD channel settled first
+// (up to 500 ms). False (and a log line) when a texture still links a copy or
+// the reads did not settle -- ask again at the next point between levels. A
+// file found broken is forgotten with its record: the next level that wants it
+// reads it once more and fails again (one SD read).
+bool mdk_render_forget_hd_records(MdkRenderer r);

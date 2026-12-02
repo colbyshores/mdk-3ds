@@ -126,7 +126,7 @@ public:
     void reset();
 
     // Capacity up front: `solid` draws for `Solid`, `other` for each other
-    // pass (never less than the constructor's). A backend whose queue lives
+    // pass (never less than the constructor's), the back buckets as the front. A backend whose queue lives
     // for the whole run calls it once at its creation, so a bucket's first
     // growth is not made in the middle of a level, where the block would
     // stay for good among the level's own (mdk_3ds 02_lifecycle.inc).

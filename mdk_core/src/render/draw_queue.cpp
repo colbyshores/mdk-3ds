@@ -27,10 +27,16 @@ DrawQueue::DrawQueue() {
 }
 
 void DrawQueue::reserve(int32_t solid, int32_t other) {
+    // The back buckets too: the second arena's batches while two overlap grew
+    // mid-level when only the front ones were reserved -- a block that then
+    // sat in the middle of the 3DS's main heap for the session (the chain
+    // harness's allocation map, 2026-12-02: MeshDraw buckets grown to 64 and
+    // 128 entries during play and the stream).
     for (int32_t i = 0; i < kDrawQueuePassCount; i++) {
         const int32_t want = i == (int32_t)Pass::Solid ? solid : other;
         if (want > 0) {
             buckets_[i].reserve((size_t)want);
+            backBuckets_[i].reserve((size_t)want);
         }
     }
 }

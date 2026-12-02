@@ -136,6 +136,51 @@ static bool expandIndexRows(const uint8_t* indices, int32_t width, int32_t fromY
 // -- and nothing said why (CIA 1.0.5 after level 3, 2026-12-02). Each refusal is
 // logged with the heap's largest block (heap_probe_3ds.h): the first 64, then
 // every 64th, so a texture retried at every draw cannot flood the log.
+// THE LINEAR HEAP AS THE FALLBACK for those buffers. They are temporaries -- the
+// expansion is uploaded into the texture and the buffer freed in the same make
+// (or at the chunked expansion's end) -- and the screens that refuse them (the
+// fall, the statistics after a level) run with 13-29 MB of the linear heap free
+// (the chain harness, 2026-12-02): a picture that would otherwise be missing is
+// made from there. Only on a main-heap refusal, and only with
+// kLinearFallbackMarginBytes of the linear heap left over: a scratch block taken
+// beside the textures fragments the linear heap (04_make.inc's PLAIN CPU BUFFER
+// note), which in play -- 4-8 MB free -- costs textures; between levels the
+// margin is always there and in play it practically never is. freePixels gives
+// each buffer back to the heap it came from (an address in the main heap's
+// range is malloc's).
+extern "C" {
+extern char* fake_heap_start;
+extern char* fake_heap_end;
+}
+
+const size_t kLinearFallbackMarginBytes = 8u * 1024u * 1024u;
+
+static uint8_t* pixelsFromLinear(int32_t width, int32_t height, size_t bytes) {
+    if ((size_t)linearSpaceFree() < bytes + kLinearFallbackMarginBytes) {
+        mdk::log3dsPrintf("texture %dx%d: no linear fallback for its %u-byte pixel buffer "
+                          "(%u free, under the %u-byte margin)",
+                          (int)width, (int)height, (unsigned)bytes,
+                          (unsigned)linearSpaceFree(), (unsigned)kLinearFallbackMarginBytes);
+        return nullptr;
+    }
+    uint8_t* pixels = static_cast<uint8_t*>(linearAlloc(bytes));
+    mdk::log3dsPrintf("texture %dx%d: its %u-byte pixel buffer %s the linear heap (%u free)",
+                      (int)width, (int)height, (unsigned)bytes,
+                      pixels ? "taken from" : "REFUSED by", (unsigned)linearSpaceFree());
+    return pixels;
+}
+
+static void freePixels(uint8_t* pixels) {
+    if (!pixels) {
+        return;
+    }
+    if ((char*)pixels >= fake_heap_start && (char*)pixels < fake_heap_end) {
+        free(pixels);
+    } else {
+        linearFree(pixels);
+    }
+}
+
 static void logPixelsRefused(int32_t width, int32_t height, size_t bytes) {
     static uint32_t refusals = 0;
     refusals++;
@@ -157,7 +202,10 @@ static uint8_t* expandIndices(const uint8_t* indices, int32_t width, int32_t hei
     uint8_t* pixels = static_cast<uint8_t*>(malloc(texels * 4));
     if (!pixels) {
         logPixelsRefused(width, height, texels * 4);
-        return nullptr;
+        pixels = pixelsFromLinear(width, height, texels * 4);
+        if (!pixels) {
+            return nullptr;
+        }
     }
     // The padding is transparent. Each source row is read at its own stride:
     // the source is width pixels wide, but the padded texture is paddedWidth
@@ -200,7 +248,10 @@ static uint8_t* expandRgba(const uint8_t* source, int32_t width, int32_t height,
     uint8_t* pixels = static_cast<uint8_t*>(malloc(texels * 4));
     if (!pixels) {
         logPixelsRefused(width, height, texels * 4);
-        return nullptr;
+        pixels = pixelsFromLinear(width, height, texels * 4);
+        if (!pixels) {
+            return nullptr;
+        }
     }
     memset(pixels, 0, texels * 4);
     bool sawTransparent = false;

@@ -28,7 +28,7 @@ static const size_t kChunkFilterTexels = 16384u;
 static const int32_t kPumpStepsPerFrame = 3;    // total steps the frame pump does, all textures
 
 static void dropExpansion(C3dTexture& texture) {
-    free(texture.expandPixels);
+    freePixels(texture.expandPixels);
     texture.expandPixels = nullptr;
     texture.expandPending = false;
     texture.expandWanted = false;
@@ -86,7 +86,11 @@ static int32_t startExpansion(RendererC3D* renderer, C3dTexture& texture, bool f
     texture.expandPixels = static_cast<uint8_t*>(malloc(texels * 4u));
     if (!texture.expandPixels) {
         logPixelsRefused(texture.realWidth, texture.realHeight, texels * 4u);
-        return 0;
+        texture.expandPixels = pixelsFromLinear(texture.realWidth, texture.realHeight,
+                                                texels * 4u);
+        if (!texture.expandPixels) {
+            return 0;
+        }
     }
     memset(texture.expandPixels, 0, texels * 4u);
     texture.expandRow = 0;

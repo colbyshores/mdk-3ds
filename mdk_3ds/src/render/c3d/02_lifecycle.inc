@@ -1,6 +1,9 @@
 // Defined in 03_frame.inc; called from mdk_render_destroy below, which the
 // translation unit reaches first.
 static void logDedupeWindow(RendererC3D* r);
+// Defined in 04_textures.inc: a texture pixel buffer back to the heap it came
+// from (malloc's, or the linear heap's after a main-heap refusal).
+static void freePixels(uint8_t* pixels);
 // Defined in 03_toggles.inc beside mdk_render_set_enhanced_toggles; called from
 // mdk_render_create below.
 static void applyFramePacing(RendererC3D* r);
@@ -589,10 +592,11 @@ static bool buildEyeTargets(RendererC3D* r, int sx, int sy) {
     // Freeing the textures before that wait would hand back memory the GPU
     // may still be reading (AGENTS.md P3); the heap itself goes when the
     // process exits, which is the only caller of this destructor.
-    // Chunked-expansion buffers are plain malloc, never GPU memory: free
-    // them here (the linear-heap textures below deliberately are not freed).
+    // Chunked-expansion buffers are malloc's (or, after a main-heap refusal,
+    // the linear heap's: freePixels knows which); the linear-heap textures
+    // below deliberately are not freed.
     for (size_t i = 0; i < r->textures.size(); i++) {
-        free(r->textures[i].expandPixels);
+        freePixels(r->textures[i].expandPixels);
         r->textures[i].expandPixels = nullptr;
         r->textures[i].expandPending = false;
     }

@@ -18,6 +18,10 @@ The owner's first play test showed severe stutter on entering a new area, which 
 - **Not a build fault:** a console with a wrong clock fails `BADCERT_EXPIRED`/`BADCERT_FUTURE` (the appliance did, 2026-12-01); the check is silent and the game plays.
 - Runbook: vault `20-runbooks/3ds-updater-integration-and-archive-org-release.md`; incident `40-incidents/2026-12-01-updater-held-4mb-main-heap-cia-oom.md`.
 
+## The main heap's remaining level-to-level pins (2026-12-02)
+
+After the HD table and the draw queue's back buckets stopped pinning (docs/WORK_LEDGER.md, 2026-12-02), the chain harness's allocation map still finds tiny blocks made during play that outlive the level: libctru's linear-heap rbtree nodes (`linearMemAlign` mallocs one 20-byte node per live linear allocation, wherever the main heap has room at the time) and newlib's dtoa `_Balloc` cache (per thread, on the first float printed at a size). `big` stays at ~8.3 MB after every level with them (cycle 3), so they are not the failure; a heavier session could still grow them. Tools: `throwaway/chain-hw` (`CHAIN=1 ALLOCMAP=1`, `mdk_3ds/tools/allocmap_symbolize.sh`). Options if it matters: make the linear allocations that outlive a level at boot; keep floats out of worker-thread log lines.
+
 ## The Linux frame gate's L3_f1 hash moved without a code change (2026-12-02)
 
 `tools/runner/gates_frames.py` (run by `tests/scripts/frame_gate_test.sh`) renders `L3_f1` with the prebuilt `build-linux/mdk` through lavapipe on `:99` and now gets `3e3242b9aa8facab` instead of the recorded `bd89590432e89a1e`; the suite passed on 2026-12-01 with the same binary (`linux_binary_fresh_test` says it matches the sources) and no package was installed since. Found while committing 3DS-only work on `fix/level-end-hang`; not investigated. Next: capture the frame, diff it against the reference, and find what in the environment changed (lavapipe/LLVM, the data dir, a stray config).

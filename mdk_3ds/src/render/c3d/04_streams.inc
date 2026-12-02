@@ -306,6 +306,94 @@ int32_t mdk_render_set_hd_window(MdkRenderer rr, const char* const* paths, const
     return pinned;
 }
 
+// THE COPIES TABLE GOES WITH THE LEVEL (render_c3d_hd_set.h). Between frames,
+// after the level's scope is released: unlinked resident copies freed (the last
+// frame waited out first, P3), then -- when no texture links a copy and no HD
+// read is in flight -- the records, their path strings, the path map and the
+// queue all freed, capacity included. False, with a line, when something still
+// holds the table: the caller asks again at its next point between levels.
+// How long the forget waits for the HD channel's reads to settle: a read's
+// chunk is milliseconds; a discarded one frees its slot at once.
+const int32_t kHdForgetSettleMs = 500;
+
+bool mdk_render_forget_hd_records(MdkRenderer rr) {
+    RendererC3D* renderer = asC3d(rr);
+    if (!renderer || renderer->inFrame) {
+        return false;
+    }
+    if (renderer->hdCopies.empty() && renderer->hdByPath.empty() && renderer->hdQueue.empty()) {
+        return true;
+    }
+    for (size_t t = 0; t < renderer->textures.size(); t++) {
+        if (renderer->textures[t].hdCopy >= 0) {
+            mdk::log3dsPrintf("hd: records kept: texture %d still links copy %d",
+                              (int)t, (int)renderer->textures[t].hdCopy);
+            return false;
+        }
+    }
+    if (renderer->gpuPending) {
+        gxCmdQueueWait(nullptr, -1);
+        renderer->gpuPending = false;
+    }
+    // THE READS SETTLE HERE, not at a frame boundary: between levels no frame may
+    // come before the fall wants the room (the next level's load follows at once,
+    // or the fall), and only the boundary pump polls the HD channel (review,
+    // 2026-12-02). A copy's read is discarded under its tag (its index), every
+    // finished result taken and freed -- the toggle-off path's drain
+    // (04_hd_stream.inc) -- and the channel waited on, briefly, until it is idle.
+    // The window goes first: a copy left pinned after a timeout below would be
+    // read back by the pump's "set comes back" pass at the next frame (review).
+    renderer->hdPinnedMode = false;
+    renderer->hdTopCap = 0;
+    int32_t dropped = 0;
+    for (size_t i = 0; i < renderer->hdCopies.size(); i++) {
+        HdCopy& copy = renderer->hdCopies[i];
+        copy.pinned = false;
+        if (copy.state == HdCopy::Reading) {
+            renderer->hdReader.discard(mdk::AsyncFileReader::kChannelHd, (int32_t)i);
+        }
+        if (copy.state == HdCopy::Resident) {
+            dropped++;
+        }
+        dropHd(renderer, copy);
+    }
+    const uint64_t settleStart = svcGetSystemTick();
+    const uint64_t settleLimit = (uint64_t)kHdForgetSettleMs * (uint64_t)(SYSCLOCK_ARM11 / 1000);
+    for (;;) {
+        int32_t tag = -1;
+        uint8_t* bytes = nullptr;
+        size_t size = 0;
+        bool ok = false;
+        char path[mdk::AsyncFileReader::kPathMax];
+        while (renderer->hdReader.poll(mdk::AsyncFileReader::kChannelHd, &tag, path, &bytes,
+                                       &size, &ok)) {
+            free(bytes);
+        }
+        const int32_t busy = renderer->hdReader.busy(mdk::AsyncFileReader::kChannelHd);
+        if (busy <= 0) {
+            break;
+        }
+        if (svcGetSystemTick() - settleStart > settleLimit) {
+            // The records stay (a later read's tag must find its copy); the next
+            // point between levels asks again.
+            mdk::log3dsPrintf("hd: records kept: %d HD read(s) did not settle in %d ms",
+                              (int)busy, (int)kHdForgetSettleMs);
+            return false;
+        }
+        svcSleepThread(1000000LL);
+    }
+    const size_t records = renderer->hdCopies.size();
+    std::vector<HdCopy>().swap(renderer->hdCopies);
+    std::map<std::string, int32_t>().swap(renderer->hdByPath);
+    std::vector<int32_t>().swap(renderer->hdQueue);
+    std::vector<mdk::pica::HdSlot>().swap(renderer->hdSlotScratch);
+    renderer->hdPinnedMode = false;
+    renderer->hdTopCap = 0;
+    mdk::log3dsPrintf("hd: the level's %u copy records forgotten (%d resident copies freed)",
+                      (unsigned)records, (int)dropped);
+    return true;
+}
+
 // Whether a pinned copy is still to come: not resident and not given up on.
 static bool hdStillToCome(const HdCopy& copy) {
     return copy.state != HdCopy::Resident &&

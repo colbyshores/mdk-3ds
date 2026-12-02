@@ -454,6 +454,7 @@ int main(int argc, char** argv) {
         }
         mdk_render_release(renderer, streamScope);
         mdk::streamBlankFrames3ds(renderer, frame, 2);
+        mdk_render_forget_hd_records(renderer);   // again, if a read held it at the level's end
         mdk::heapProbe("stream-teardown");
         if (streamEvent == mdk::flow::Event::Quit) {
             exitReason = streamExit;
@@ -513,6 +514,7 @@ int main(int argc, char** argv) {
     // is already gone. A check still running is cancelled (its transfer
     // honours the cancel within about a second).
     mdk::updaterRelease("a level loads");
+    mdk_render_forget_hd_records(renderer);   // a no-op once the table is empty
     // The pre-level budget (platform/heap_split_policy.h): what the front
     // screens leave resident is memory every level plays without. Probed after
     // the release, on the path the budget was measured on (the front screens;
@@ -3438,6 +3440,9 @@ int main(int argc, char** argv) {
             mdk_render_begin_frame(renderer, &blank);
             mdk_render_end_frame(renderer);
         }
+        // The level's HD copies table goes with it (render_c3d_hd_set.h): its
+        // records were made during play, scattered through the heap's middle.
+        mdk_render_forget_hd_records(renderer);
         // The heap and linear figures with no level loaded: a level-to-level run
         // returns to the same figures here (mem[run-start] is the first).
         mdk::heapProbe("level-teardown");

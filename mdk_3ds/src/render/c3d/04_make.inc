@@ -185,7 +185,10 @@ static bool makeTextureNow(RendererC3D* renderer, C3dTexture& texture, bool diag
     // THE PIXELS, BEFORE THE ALLOCATION: the store (texture16) is chosen from the
     // expanded texels' alpha, and the allocation's size is the store's.
     //
-    // A PLAIN CPU BUFFER, NOT linearAlloc.
+    // A PLAIN CPU BUFFER, NOT linearAlloc (except as the fallback when the main
+    // heap refuses it with the linear heap well clear: 04_textures.inc
+    // pixelsFromLinear -- between levels; in play the margin is practically
+    // never there).
     //
     // The linear heap STARTS IN THE VRAM: its first megabytes are texture
     // memory, and only then does it extend into system RAM. So a
@@ -299,7 +302,7 @@ static bool makeTextureNow(RendererC3D* renderer, C3dTexture& texture, bool diag
         }
     }
     if (!allocated) {
-        free(pixels);
+        freePixels(pixels);
         mdk::log3dsPrintf("texture %dx%d FAILED: no texture memory",
                           (int)texture.realWidth, (int)texture.realHeight);
         return false;
@@ -393,7 +396,7 @@ static bool makeTextureNow(RendererC3D* renderer, C3dTexture& texture, bool diag
     // which is this GPU's far plane, and so were clipped before rasterisation).
     // See docs/OPEN_ITEMS.md, "The 3DS canvas draws no pixels".
     C3D_TexFlush(&texture.tex);
-    free(pixels);
+    freePixels(pixels);
     texture.valid = true;
     texture.format = format;
     renderer->texturesMade[texelStoreIndex(format)]++;
