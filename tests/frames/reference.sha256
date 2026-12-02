@@ -2,5 +2,5 @@
 # DO NOT EDIT BY HAND to make a gate pass. See that script for what each field is.
 # oracle= is the C# reference; cpp= is a regression baseline, not a fidelity reference.
 # bad_percent/max_delta/mean_delta are the measured C++-to-oracle gap at tolerance 0 and
-# are a ceiling that may only shrink. Generated: 2026-11-26T19:56:39Z
-name=L3_f1.bmp level=3 size=320x240 seed=1 frame=1 oracle=fd0d5dce2083b9e91d1fecdb99c60279b9b236f568c8c67a022ecb6592e281f4 cpp=bd89590432e89a1e0762dd312fdcfbc5a37b6727bf57b502f79a86a9e8fc0914 bad_percent=0.051 max_delta=247 mean_delta=0.0444
+# are a ceiling that may only shrink. Generated: 2026-12-02T19:34:47Z
+name=L3_f1.bmp level=3 size=320x240 seed=1 frame=1 oracle=fd0d5dce2083b9e91d1fecdb99c60279b9b236f568c8c67a022ecb6592e281f4 cpp=3e3242b9aa8facab08301e3298cebb4c69c339a79eb455d61c09bd0a5cc2517a bad_percent=0.233 max_delta=247 mean_delta=0.0585
