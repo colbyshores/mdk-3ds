@@ -31,6 +31,7 @@ divergences, and rounding that changes behaviour, are fixed and pinned.
 | D7 | L3 fan room drifts before the save | same as D3 | logic | **resolved by package 8** | as D3 |
 | D8 | What may hide Kurt's sprite: only surfaces between the camera and him, not the walls and floors of his own space | owner decision (fork divergence): upstream's floor-only depth pull replaced by the original's draw-order rule | **deliberate divergence** (owner, 2026-11-27) | **shipped** (fix/kurt-sprite-occlusion) | yes: his gun arm and legs no longer vanish into walls and ledges |
 | D11 | The run/walk badge on the HUD (bottom left) | an owner-requested HUD element the original has not (28b8811d, f2f38ed9) | deliberate | **accepted** (frame golden 2026-12-02) | yes, by design |
+| D12 | The 3DS circle pad moves the bomber's target and steers/pushes the snowboard | owner-requested controls the original's keyboard and mouse have no analogue of (bc990900; 2026-12-02) | deliberate | **accepted** | yes, by design |
 
 ## D1. Kurt's walk and aim: only the trig table
 
@@ -366,6 +367,21 @@ and the gate's failure was first misread as an environment change (docs/WORK_LED
 The Linux frontend finds the icons at `<data>/../assets/run_icons/` or `./assets`: a data
 directory elsewhere draws no badge and the frame silently returns to the old golden -- the
 gate depends on where `MDK_DATA_DIR` sits.
+
+## D12. The circle pad on the bomber's sight and on the snowboard (deliberate)
+
+The owner asked for the 3DS's analogue stick to drive the two vehicles the way X, Y, A and B
+do: the bomber's targeting cursor (bc990900, 2026-11-29) and the snowboard (2026-12-02).
+Both read `Input::stickX/stickY` (the circle pad, dead-zone rescaled) and take the harder of
+the stick and the keys (`game/input.h` `dominantAxis`; the stick wins a tie). On the board the
+stick's x steers like the turn/strafe keys, keeping its magnitude (a gentle tilt is a gentler
+carve), and its y pushes or brakes like forward/back when the stick is held more up or down
+than sideways; while Kurt rides it, the circle pad does not look or walk
+(`HidFrame::boardSteers`), and his mount clears the camera's look offset
+(`FollowCamera::clearLook`) so the board's own pitch frames the ride. A centred stick -- and
+the Linux frontend, which never sets the stick or calls clearLook -- leaves the C#'s
+behaviour bit for bit (`tests/scripts/snowboard_stick_tests.cpp`,
+`bomber_cursor_tests.cpp`, `input_3ds_tests.cpp`).
 
 ## What is left
 

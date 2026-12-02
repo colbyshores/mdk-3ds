@@ -179,16 +179,6 @@ void Bomber::update(const Input& input, float delta) {
     passDamage();
 }
 
-namespace {
-// The larger-magnitude of a digital axis (-1/0/1) and the analogue
-// stick's: a held button is full axis, a gentle stick push is less.
-float dominantAxis(float digital, float analog) {
-    // The stick wins a tie: it is the deliberate, current direction,
-    // where the key may just still be held.
-    return fabsf(analog) >= fabsf(digital) ? analog : digital;
-}
-} // namespace
-
 void Bomber::cursorAxes(const Input& input, float* axisX, float* axisY) {
     const float turn = keyAxis(input, kKeyTurnRight, kKeyTurnLeft);
     const float strafe = keyAxis(input, kKeyStrafeRight, kKeyStrafeLeft);

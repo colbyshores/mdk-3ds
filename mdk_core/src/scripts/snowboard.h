@@ -83,6 +83,9 @@ public:
     static float slopeSpeed(float speed, float pitch, float dt);
     static float jumpPivot(float frame, float pivot, float seconds);
     static float turnInput(const Input& input, float dt);
+    // The push (+), brake (-) or neither (0) the controls ask for: forward and
+    // back, or the left stick's y, the harder of the two (owner, 2026-12-02).
+    static float speedInput(const Input& input);
 
     // The board's frames (C# SurfFrames / JumpFrames): static strings, as Player's
     // poseName requires.

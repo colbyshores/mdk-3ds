@@ -724,6 +724,43 @@ void testTheMigration() {
 namespace mdk {
 namespace test {
 
+// ON THE SNOWBOARD the circle pad is the board's (owner, 2026-12-02;
+// HidFrame::boardSteers): it neither looks nor walks, it still fills
+// stickX/stickY (which the board reads), and the C-Stick keeps its job.
+void testTheBoardOwnsTheCirclePad() {
+    // Old 3DS (no C-Stick): the pad would look; on the board it does not.
+    HidFrame pad = stick(155, 0);
+    const Input looking = applied(pad, kStep);
+    expect("off the board, the circle pad looks", looking.mouseX != 0.0f ? 1 : 0, 1);
+    pad.boardSteers = true;
+    const Input board = applied(pad, kStep);
+    expect("on the board, the circle pad does not look (x)", board.mouseX != 0.0f ? 1 : 0, 0);
+    expect("on the board, the circle pad does not look (y)", board.mouseY != 0.0f ? 1 : 0, 0);
+    expect("on the board, the circle pad still reaches stickX", board.stickX > 0.9f ? 1 : 0, 1);
+    expect("on the board, the circle pad walks nowhere", walkBits(board), 0);
+    // New 3DS, swapped: the pad would walk; on the board it does not, and the
+    // C-Stick still looks.
+    HidFrame swapped = withStick(155, 0, true);
+    swapped.padX = 0;
+    swapped.padY = 155;
+    expect("swapped, off the board, the circle pad walks", walkBits(applied(swapped, kStep)), 1);
+    swapped.boardSteers = true;
+    const Input swappedBoard = applied(swapped, kStep);
+    expect("swapped, on the board, the circle pad walks nowhere", walkBits(swappedBoard), 0);
+    expect("swapped, on the board, the circle pad reaches stickY",
+           swappedBoard.stickY > 0.9f ? 1 : 0, 1);
+    expect("swapped, on the board, the C-Stick still looks", swappedBoard.mouseX != 0.0f ? 1 : 0, 1);
+    // New 3DS, not swapped: the C-Stick still walks on the board (the board reads
+    // the keys), the circle pad neither looks nor walks.
+    HidFrame plain = withStick(0, 155);
+    plain.padX = 155;
+    plain.boardSteers = true;
+    const Input plainBoard = applied(plain, kStep);
+    expect("not swapped, on the board, the C-Stick still walks", walkBits(plainBoard), 1);
+    expect("not swapped, on the board, the circle pad does not look",
+           plainBoard.mouseX != 0.0f ? 1 : 0, 0);
+}
+
 int runInput3dsTests() {
     failures = 0;
     testDigitalMap();
@@ -739,6 +776,7 @@ int runInput3dsTests() {
     testTheRunButton();
     testTheCStickWalk();
     testSwapSticks();
+    testTheBoardOwnsTheCirclePad();
     testTheMigration();
     return failures;
 }

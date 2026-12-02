@@ -52,7 +52,7 @@ static_assert(mdk::kHidZR == (uint32_t)KEY_ZR, "kHidZR drifted from libctru's KE
 namespace mdk {
 
 uint32_t input3dsPoll(Input* input, float seconds, const ControlBindings& bindings,
-                      bool hasCStick, bool swapSticks) {
+                      bool hasCStick, bool swapSticks, bool boardSteers) {
     hidScanInput();
 
     // The order matters: the reads return what the scan latched, so the pad is
@@ -66,6 +66,7 @@ uint32_t input3dsPoll(Input* input, float seconds, const ControlBindings& bindin
     frame.padY = pad.dy;
     frame.hasCStick = hasCStick;
     frame.swapSticks = swapSticks;
+    frame.boardSteers = boardSteers;
     if (hasCStick) {
         circlePosition stick;
         hidCstickRead(&stick);

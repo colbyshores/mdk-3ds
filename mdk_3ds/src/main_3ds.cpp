@@ -1522,6 +1522,9 @@ int main(int argc, char** argv) {
     const float kEndDelay = 0.5f;
     float endingDelay = 0.0f;
     bool endingStarted = false;
+    // Kurt was on the snowboard at the last poll (the mount clears the camera's
+    // look: FollowCamera::clearLook).
+    bool boardWasOn = false;
     bool levelEndedExit = false;
     // C# Event.GameFinished (Viewer.cs:241): special_event 81 latched it (package 13).
     bool gameFinishedExit = false;
@@ -1733,8 +1736,17 @@ int main(int argc, char** argv) {
         // on frames that fit a step -- so nothing accumulates across a frame that
         // runs zero steps.
         mdk::Input input;
+        // On the snowboard the circle pad steers and pushes the board instead of
+        // looking (input_3ds.h HidFrame::boardSteers; the last step's ride). At
+        // the mount the camera's look goes back to none, so the board's own pitch
+        // frames the ride rather than whatever look Kurt stepped on with.
+        const bool onBoard = runtime && runtime->rides().onBoard();
+        if (onBoard && !boardWasOn) {
+            follow.clearLook();
+        }
+        boardWasOn = onBoard;
         const u32 held = mdk::input3dsPoll(&input, elapsed, controls, isNew3ds,
-                                           enhancedToggles.swapSticks);
+                                           enhancedToggles.swapSticks, onBoard);
         // In sniper mode X and B zoom instead of tilting (input_3ds.h).
         if (playerReady && player.sniping()) {
             mdk::input3dsScopeButtons(held, controls, &input);

@@ -70,6 +70,7 @@
 #include "mve_audio_tests.h"
 #include "pica_matrix_tests.h"
 #include "bomber_cursor_tests.h"
+#include "snowboard_stick_tests.h"
 #include "scripts/debris.h"
 #include "scripts/script_runtime.h"
 #include "sprite_tests.h"
@@ -8567,6 +8568,9 @@ int main(int argc, char** argv) {
     const int bomberFailures = mdk::test::runBomberCursorTests();
     failures += bomberFailures;
     if (bomberFailures == 0) { printf("PASS BomberCursor\n"); }
+    const int boardStickFailures = mdk::test::runSnowboardStickTests();
+    failures += boardStickFailures;
+    if (boardStickFailures == 0) { printf("PASS SnowboardStick\n"); }
     const int picaFailures = mdk::test::runPicaMatrixTests();
     failures += picaFailures;
     if (picaFailures == 0) {
