@@ -24,9 +24,11 @@ builds the C# from `d5bb66ec` by itself.
 > (for example the GOG release) and packs them into the 3DS executable it makes on your computer.
 > Do not share that executable: it contains the game's data.
 
-- **3DS**: a `.3dsx` for the Homebrew Launcher, with the game data inside it. The original 3DS
-  is the performance target. The START button opens the pause menu, which also holds the
-  optional effects (lighting, filtering, glow, haze, HD textures and others).
+- **3DS**: a `.3dsx` for the Homebrew Launcher or a `.cia` for the HOME Menu, with the game
+  data inside it. The original 3DS is the performance target: the `.cia` runs in the Old 3DS's
+  64 MB memory mode on either model. The START button opens the pause menu, which also holds the
+  optional effects (lighting, filtering, glow, haze, HD textures and others). The game draws on
+  the top screen only; the bottom screen's backlight is off while it runs.
 - **Linux**: a desktop build of the same game code (SDL3, Vulkan).
 
 The port is a work in progress.
@@ -55,6 +57,9 @@ sudo dkp-pacman -S 3ds-dev 3ds-zlib
 
 `3ds-dev` brings devkitARM, libctru, citro3d, 3dstools (`3dsxtool`, `smdhtool`), picasso, tex3ds
 and general-tools (`bin2s`). The build expects `DEVKITPRO` and `DEVKITARM` to be set (below).
+
+The in-game updater (below) also needs `sudo dkp-pacman -S 3ds-curl 3ds-mbedtls`; without those
+two the build leaves the updater out and the game is otherwise the same.
 
 **For the Linux build**: CMake 3.16 or newer, SDL 3 development files (`libsdl3-dev` where your
 distribution has it; otherwise [build SDL 3 from source](https://wiki.libsdl.org/SDL3/README-cmake)
@@ -96,9 +101,18 @@ That conversion gives the original game's music; three tracks that only the comm
 as they are in the original game.
 
 **Installing.** Copy `mdk.3dsx` to the SD card's `/3ds/` folder and start it from the Homebrew
-Launcher. The game keeps its files on the SD card in `/3ds/mdk/`: `config.ini` (the START
-menu's effects and settings), `controls.ini` (the buttons; written with the defaults on the first start),
-`saves/` and `mdk.log`.
+Launcher, or install `mdk.cia` with FBI. The game keeps its files on the SD card in `/3ds/mdk/`:
+`config.ini` (the START menu's effects and settings), `controls.ini` (the buttons; written with
+the defaults on the first start), `saves/`, `mdk.log` (the log; an out-of-memory stop names the
+size asked for and the largest block left), and the updater's `updater.cfg` and
+`updater_ca.pem`.
+
+**Updates.** With the updater built in, the game checks for a newer release when it starts
+(the archive.org item [`mdk-3ds`](https://archive.org/details/mdk-3ds), and the
+[GitHub releases](https://github.com/colbyshores/mdk-3ds/releases) when archive.org cannot be
+reached). A newer one is offered in the main menu: Y downloads and installs it over the
+installed `.cia` (B cancels the download), and A restarts into it. The menu stays locked while an
+update is in progress. `checked=0` in `updater.cfg` turns the check off.
 
 **Controls** (the defaults, changeable in `controls.ini`): circle pad look; X forward, B back,
 Y and A strafe; L jump; R fire; d-pad left and right pick the item, up sniper mode, down use
@@ -108,7 +122,7 @@ pause menu. On a New 3DS also: ZL toggles running too, ZR held runs while the to
 circle pad walk and the C-Stick look. A `controls.ini` from an older build is updated on the
 first start (the old one is kept as `controls.v1.ini`).
 
-**A .cia** (optional): `make -C mdk_3ds cia` also needs
+**A .cia** (optional): `make -C mdk_3ds cia` (the version is `mdk_3ds/cia/VERSION`) also needs
 [makerom](https://github.com/3DSGuy/Project_CTR), which is not part of devkitPro, on the `PATH`
 (or `MAKEROM=/path/to/makerom`).
 

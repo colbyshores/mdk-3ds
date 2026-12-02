@@ -67,7 +67,18 @@ owner first.
 - **The heap split** (`heap_split_policy.h`): 30 MiB linear, the rest main
   (owner 2026-11-26; 28 before). On the Old 3DS that leaves 33.74 MB of main
   against a level-8 peak of 29.11 MB; a level-8 walk confirms the main heap's
-  minimum before the change merges.
+  minimum before the change merges. The `.cia` runs in the 64 MB mode on both
+  models and gets less: 32.65 MB of main (measured 2026-12-01).
+- **No level leaves a block behind** (2026-12-02). The main heap must be the
+  same after every level, not just as full: a few tiny blocks made during play
+  and kept for the session split the free space a level leaves, and after two
+  levels a 5.6 MB texture buffer was refused with 13 MB free (CIA 1.0.5). So a
+  container that lives for the session is reserved at its creation (the
+  renderer's tables, the draw queue's buckets, `02_lifecycle.inc`), and a table
+  filled during play is the level's and is freed between levels (the HD copies,
+  `mdk_render_forget_hd_records`). The `mem[...]` lines' `big=` (the largest
+  allocatable block) is the measure: 11.35 MB after every level of the whole
+  campaign (the chain harness, `throwaway/chain-hw`, docs/WORK_LEDGER.md).
 
 ## 4. Streaming: the door bubble
 
