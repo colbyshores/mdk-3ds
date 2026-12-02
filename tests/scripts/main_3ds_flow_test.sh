@@ -317,10 +317,23 @@
 # oracle, which also lists the active second arena). Whether any of it is correct
 # on a console stays UNVERIFIED (AGENTS.md P6/P8).
 #
-# usage: sh main_3ds_flow_test.sh [path-to-main_3ds.cpp]
+# usage: sh main_3ds_flow_test.sh [path-to-source]
+#
+# THE SOURCE IS TWO FILES since main_3ds.cpp was split (2026-12-02): the session
+# loop stayed in main_3ds.cpp and the level -- its load, frame loop, end and
+# teardown -- moved verbatim into level_3ds.cpp's runLevel3ds. The checks read
+# them as one text, main's then the level's, which is the order the code runs
+# in; with an argument, that one file is read instead (the arms' mutated copies).
 set -u
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-SRC=${1:-$ROOT/mdk_3ds/src/main_3ds.cpp}
+if [ $# -ge 1 ]; then
+    SRC=$1
+else
+    SRC=$(mktemp "${TMPDIR:-/tmp}/main_3ds_flow.XXXXXX")
+    trap 'rm -f "$SRC"' EXIT
+    cat "$ROOT/mdk_3ds/src/main_3ds.cpp" "$ROOT/mdk_3ds/src/level_3ds.cpp" > "$SRC" ||
+        { printf '  FAIL main_3ds flow: cannot read main_3ds.cpp and level_3ds.cpp\n'; exit 1; }
+fi
 [ -f "$SRC" ] || { printf '  FAIL main_3ds flow: cannot read %s\n' "$SRC"; exit 1; }
 
 python3 - "$SRC" "$ROOT" <<'PY'

@@ -65,7 +65,7 @@ import sys
 
 ROOT = sys.argv[1]
 FRONTENDS = [
-    ("3DS", ROOT + "/mdk_3ds/src/main_3ds.cpp"),
+    ("3DS", ROOT + "/mdk_3ds/src/level_3ds.cpp"),   # the level's frame loop (split from main_3ds.cpp)
     ("Linux", ROOT + "/mdk_linux/src/main.cpp"),
 ]
 

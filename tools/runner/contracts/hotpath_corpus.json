@@ -6,6 +6,7 @@
   "cold_always": [
     "mdk_core/src/util/math_lut.cpp",
     "mdk_core/src/formats/",
-    "mdk_3ds/src/main_3ds.cpp"
+    "mdk_3ds/src/main_3ds.cpp",
+    "mdk_3ds/src/level_3ds.cpp"
   ]
 }

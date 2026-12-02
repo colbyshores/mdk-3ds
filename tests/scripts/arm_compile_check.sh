@@ -145,8 +145,12 @@ for gate in flow c3d; do
         continue
     fi
     case $gate in
+        # The flow test reads main_3ds.cpp and level_3ds.cpp as one text (the
+        # split, 2026-12-02): its mutants are of that text, one translation unit.
         flow) SCRIPT=$ROOT/tests/scripts/main_3ds_flow_test.sh
-              SUBJECT=$ROOT/mdk_3ds/src/main_3ds.cpp ;;
+              SUBJECT=$TMP/main_plus_level_3ds.cpp
+              mkdir -p "$TMP"
+              cat "$ROOT/mdk_3ds/src/main_3ds.cpp" "$ROOT/mdk_3ds/src/level_3ds.cpp" > "$SUBJECT" ;;
         c3d)  SCRIPT=$ROOT/tests/scripts/c3d_frame_test.sh
               SUBJECT=$ROOT/mdk_3ds/src/render/renderer_c3d.cpp ;;
     esac

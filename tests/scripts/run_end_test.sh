@@ -1,7 +1,7 @@
 #!/bin/sh
 # run_end_test.sh -- every 3DS frame loop asks the run's own end.
 #
-# WHY A SOURCE CHECK. The frame loops (main_3ds.cpp's level loop, the front
+# WHY A SOURCE CHECK. The frame loops (level_3ds.cpp's level loop, the front
 # screens in menu_screens_3ds.cpp, the Gunter stream in stream_3ds.cpp) include
 # <3ds.h> and cannot run on a host. What is pinned is WHERE a call sits, the
 # same reason main_3ds_flow_test.sh and c3d_frame_test.sh exist.
@@ -54,7 +54,8 @@ EXEMPT = {
     "packs_3ds.cpp",
 }
 # The loops the test was written for: they must be found, or the check is empty.
-EXPECTED = {"main_3ds.cpp", "menu_screens_3ds.cpp", "stream_3ds.cpp"}
+# (The level's frame loop moved from main_3ds.cpp into level_3ds.cpp, 2026-12-02.)
+EXPECTED = {"level_3ds.cpp", "menu_screens_3ds.cpp", "stream_3ds.cpp"}
 
 def strip(text):
     out, i, n = [], 0, len(text)

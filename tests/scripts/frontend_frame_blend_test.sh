@@ -65,7 +65,7 @@ check_file() {
     fi
 }
 
-check_file 3DS "$ROOT/mdk_3ds/src/main_3ds.cpp"
+check_file 3DS "$ROOT/mdk_3ds/src/level_3ds.cpp"   # the level's frame loop (split from main_3ds.cpp)
 check_file Linux "$ROOT/mdk_linux/src/main.cpp"
 
 [ $FAILED = 0 ] && echo "PASS FrontendFrameBlend (both frontends draw Kurt, the camera and the objects through FrameBlend)"
