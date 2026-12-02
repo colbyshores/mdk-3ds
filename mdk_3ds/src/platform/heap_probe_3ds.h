@@ -33,8 +33,8 @@ void heapLogRefusal(const char* what, size_t bytes);
 // harness's allocation map: the streaming worker's, from its first `10.0 s`
 // line). Called at each float-formatting thread's start (the main thread at
 // boot, the streaming worker at its entry), so the cache is made at the heap's
-// bottom. A few conversions of different sizes cover the Bigint sizes the log's
-// numbers take.
+// bottom. Conversions of several sizes, and two with exponents near +-300 for
+// dtoa's power-of-5 cache (kept for the thread's life too).
 void heapPrimeFloatFormatting();
 // std::set_new_handler's target (the aligned operator new still reaches it):
 // names the exhausted heap in the log, then aborts.

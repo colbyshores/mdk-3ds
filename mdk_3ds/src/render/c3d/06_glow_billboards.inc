@@ -11,7 +11,9 @@
 // tinted with its colour: texture x tint in the combiner. No target switch, no
 // transfer, no split -- the recipe of tsunami2010's soft dots (the vault's
 // 3ds-citra-mandarine-no-geometry-shader-use-cpu-quads.md), measured there on
-// hardware. Nothing on screen glows: nothing is drawn, and nothing is paid.
+// hardware. Nothing on screen glows: nothing is drawn. (The halo and the quad
+// buffer, 11.5 KB of linear heap, are made at the renderer's creation whatever
+// the toggle says: made mid-level they pinned the main heap, 02_lifecycle.inc.)
 // Once per eye, where the bloom would run (replayQueue, before the canvas).
 static bool ensureGlowBillboards(RendererC3D* r) {
     if (!r->glowHaloReady) {

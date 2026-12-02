@@ -216,7 +216,8 @@ static bool ensureShadowMap(RendererC3D* r) {
     return true;
 }
 
-// THE SHADOW TINT, made on first use (linear heap, 2 KB) and refilled when the
+// THE SHADOW TINT, made at the renderer's creation (makeShadowTint; linear heap,
+// 4 KB) and filled on first use, then refilled when the
 // rig's sky, ground or exposure, or the shadowDarkness dial, differ from what
 // it holds (the dial scales the alpha, pica::sunShadowTintAlphaDialled): inside a frame,
 // after C3D_FrameBegin has waited for the last frame's queue, so nothing still

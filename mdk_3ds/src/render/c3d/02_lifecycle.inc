@@ -9,8 +9,9 @@ static void freePixels(uint8_t* pixels);
 static bool makeShadowTint(RendererC3D* r);
 static bool ensureGlowBillboards(RendererC3D* r);
 static bool ensureCanvasMesh(MdkRenderer rr, RendererC3D* r, int32_t corners);
-// The canvas mesh's size at creation: the largest measured need is 1716 corners
-// (the statistics and the fall, 2026-12-02); a screen that wants more still grows it.
+// The canvas mesh's size at creation: the largest capacities logged were 1716 and
+// 2160 corners (needs of 858 and 1080 -- the mesh doubles a need; the statistics
+// and the fall, 2026-12-02); a screen that wants more still grows it.
 static constexpr int32_t kCanvasReserveCorners = 2048;
 // Defined in 03_toggles.inc beside mdk_render_set_enhanced_toggles; called from
 // mdk_render_create below.
@@ -579,7 +580,8 @@ static bool buildEyeTargets(RendererC3D* r, int sx, int sy) {
     // for the session pinned the main heap's middle (the chain harness's allocation
     // map). The glow billboards' halo (4 KB) and quad buffer (7.5 KB), the sun
     // shadow's tint (4 KB), and the canvas mesh at 2048 corners (40 KB) -- it was
-    // grown 384 -> 804 -> 1716 corners by the statistics and the fall. Each is still
+    // grown 384 -> 804 -> 1716 corners (needs up to 1080) by the statistics and
+    // the fall. Each is still
     // made on first use if this fails; nothing here is required.
     ensureGlowBillboards(r);
     makeShadowTint(r);

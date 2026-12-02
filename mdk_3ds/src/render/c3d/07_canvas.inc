@@ -42,8 +42,8 @@ static void appendCanvasCorners(std::vector<mdk::Vertex>& out, const mdk::Canvas
     }
 }
 
-// The canvas mesh, made on the first frame that needs one and grown when a frame
-// needs more corners than it holds.
+// The canvas mesh, made at the renderer's creation (02_lifecycle.inc,
+// kCanvasReserveCorners) and grown when a frame needs more corners than it holds.
 //
 // Growing means releasing the old one and making a bigger one, which is the
 // deferred path every other resource here uses: the old buffer is freed at the

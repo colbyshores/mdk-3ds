@@ -88,9 +88,12 @@ uint32_t heapUsedNow() {
 }
 
 void heapPrimeFloatFormatting() {
-    char text[128];
+    char text[160];
     snprintf(text, sizeof(text), "%.1f %.3f %f %g %e %.17g %f", 58.3, 1234.5678, 0.000123,
              1.0e-7, 123456789.123, 3.141592653589793, 25051104.0);
+    // And dtoa's power-of-5 cache (pow5mult's _p5s, never freed): only an exponent
+    // far from 0 builds it, and 1e+-300 builds the whole chain (review, 2026-12-02).
+    snprintf(text, sizeof(text), "%.20e %.20e", 1.0e300, 1.0e-300);
     // Read back, so the conversion is kept.
     volatile char first = text[0];
     (void)first;

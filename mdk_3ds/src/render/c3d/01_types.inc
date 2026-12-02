@@ -771,8 +771,8 @@ struct RendererC3D {
     bool insetSceneRefused = false;
 
     // The mesh the canvas's corners are uploaded into, and what it can hold.
-    // Made on the first frame that draws a canvas, sized to that frame, and grown
-    // by doubling after that: the HUD's quad count changes with the inventory and
+    // Made at the renderer's creation at 2048 corners (02_lifecycle.inc), and grown
+    // by doubling if a frame ever needs more: the HUD's quad count changes with the inventory and
     // the digits, and a frame that needs more than the mesh holds is the only
     // time any of this reallocates.
     MdkMeshId canvasMesh = -1;

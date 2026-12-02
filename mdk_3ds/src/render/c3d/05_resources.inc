@@ -1134,9 +1134,9 @@ static void settleDeferredMeshes(RendererC3D* renderer) {
 // nothing the GPU may still read is freed before the next frame boundary (P3). A
 // resource released earlier by its owner is released again harmlessly: a released
 // texture has no GPU copy, a released mesh no data, a released palette no bytes.
-// The renderer's OWN resources are skipped: the canvas mesh is made on the first
-// frame that draws the HUD, so inside whatever scope is open then, and the renderer
-// keeps it across screens (07_canvas.inc).
+// The renderer's OWN resources are skipped: the canvas mesh is made at the
+// renderer's creation (and remade, if it must grow, inside whatever scope is open
+// then), and the renderer keeps it across screens (07_canvas.inc).
 MdkScope mdk_render_mark(MdkRenderer r) {
     RendererC3D* renderer = asC3d(r);
     MdkScope scope;
