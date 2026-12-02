@@ -221,7 +221,10 @@ static bool ensureShadowMap(RendererC3D* r) {
 // it holds (the dial scales the alpha, pica::sunShadowTintAlphaDialled): inside a frame,
 // after C3D_FrameBegin has waited for the last frame's queue, so nothing still
 // reads it. Eight float compares a frame, not in any loop.
-static bool ensureShadowTint(RendererC3D* r) {
+// The tint's texture, made once: at the renderer's creation (02_lifecycle.inc, so
+// its linear block's main-heap node is made at boot, not mid-level), or here on
+// first use if that failed. Filled by ensureShadowTint.
+static bool makeShadowTint(RendererC3D* r) {
     if (!r->shadowTintReady) {
         r->shadowTintReady = C3D_TexInit(&r->shadowTint, (u16)mdk::pica::kShadowTintWidth,
                                          (u16)mdk::pica::kShadowTintHeight, GPU_RGBA8);
@@ -232,7 +235,14 @@ static bool ensureShadowTint(RendererC3D* r) {
         // clamped, so t = 0 / 1 and the fade's ends read their own texels.
         C3D_TexSetFilter(&r->shadowTint, GPU_LINEAR, GPU_LINEAR);
         C3D_TexSetWrap(&r->shadowTint, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
-        r->shadowTintRig[0] = -1.0f;   // filled below
+        r->shadowTintRig[0] = -1.0f;   // filled by the first ensureShadowTint
+    }
+    return true;
+}
+
+static bool ensureShadowTint(RendererC3D* r) {
+    if (!makeShadowTint(r)) {
+        return false;
     }
     const mdk::Lighting& l = r->lighting;
     const float rig[8] = {l.sky.r, l.sky.g, l.sky.b, l.ground.r, l.ground.g, l.ground.b,

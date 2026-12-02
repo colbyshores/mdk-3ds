@@ -7,6 +7,7 @@
 #include <3ds.h>
 #include <malloc.h>
 #include <new>
+#include <stdio.h>
 #include <stdlib.h>
 
 #include "platform/bottom_screen_3ds.h"
@@ -84,6 +85,15 @@ void heapProbe(const char* tag) {
 uint32_t heapUsedNow() {
     struct mallinfo mi = mallinfo();
     return (uint32_t)mi.uordblks;
+}
+
+void heapPrimeFloatFormatting() {
+    char text[128];
+    snprintf(text, sizeof(text), "%.1f %.3f %f %g %e %.17g %f", 58.3, 1234.5678, 0.000123,
+             1.0e-7, 123456789.123, 3.141592653589793, 25051104.0);
+    // Read back, so the conversion is kept.
+    volatile char first = text[0];
+    (void)first;
 }
 
 void heapLogRefusal(const char* what, size_t bytes) {

@@ -175,6 +175,8 @@ int main(int argc, char** argv) {
     mdk::mathLutInit();
 
     mdk::log3dsOpen();
+    // The main thread's dtoa cache, made at the heap's bottom (heap_probe_3ds.h).
+    mdk::heapPrimeFloatFormatting();
     std::set_new_handler(mdk::onHeapExhausted);
     mdk::heapProbe("boot");
     // P6 evidence: the split heap_split.cpp asks for, printed before any

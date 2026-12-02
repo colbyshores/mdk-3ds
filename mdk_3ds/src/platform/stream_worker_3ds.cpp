@@ -6,6 +6,7 @@
 
 #include "audio/audio_dsp_3ds.h"
 #include "platform/async_file_reader.h"
+#include "platform/heap_probe_3ds.h"
 #include "platform/log_3ds.h"
 #include "platform/vfp_fpscr.h"
 
@@ -48,6 +49,9 @@ void streamWorkerThread(void*) {
     // initialises the mode on its supported thread entry, so this is the
     // defensive, read-back form the contract asks every float thread to carry.
     const bool fzdn = vfpThreadFzDn();
+    // This thread's dtoa cache, made now and not at its first `%.1f` log line
+    // mid-level (platform/heap_probe_3ds.h).
+    heapPrimeFloatFormatting();
     log3dsPrintf("stream: worker running on core %d (FZ/DN %s)", (int)svcGetProcessorID(),
                  fzdn ? "ok" : "read-back FAILED");
     uint64_t lastMusic = 0;

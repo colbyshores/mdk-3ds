@@ -26,6 +26,16 @@ uint32_t heapLargestFree();
 // The one line a refused allocation leaves in the log: what was asked for, by
 // whom, and what the heap could have given. `what` is a short noun phrase.
 void heapLogRefusal(const char* what, size_t bytes);
+// NEWLIB'S NUMBER-FORMATTING CACHE, MADE NOW (2026-12-02). The first float a
+// thread formats (any %f/%g/%e) makes that thread's dtoa cache -- a freelist
+// array and Bigints, via _calloc_r -- which then lives as long as the thread.
+// Made mid-level it sat in the main heap's middle for the session (the chain
+// harness's allocation map: the streaming worker's, from its first `10.0 s`
+// line). Called at each float-formatting thread's start (the main thread at
+// boot, the streaming worker at its entry), so the cache is made at the heap's
+// bottom. A few conversions of different sizes cover the Bigint sizes the log's
+// numbers take.
+void heapPrimeFloatFormatting();
 // std::set_new_handler's target (the aligned operator new still reaches it):
 // names the exhausted heap in the log, then aborts.
 void onHeapExhausted();
