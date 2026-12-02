@@ -1098,7 +1098,10 @@ def adjudicate(text, quiet=False):
     #    lookup without one, exactly one refresh per branch, and never currentArena().
     #    The value itself is executed by vm_tests'
     #    SolidArenasAreTheDrawnListAndThePinTakesBoth; this is the shape.
-    frozen = bool(re.search(r"setSolid\([ \t]*runtime->currentArena\(", loop or ""))
+    # The one-name list `setSolid({runtime->currentArena()})` is the same pin
+    # spelled against the batch-137 API (a vector of names); both are refused.
+    frozen = bool(re.search(r"setSolid\([ \t]*\{?[ \t]*runtime->currentArena\(",
+                            loop or ""))
     drawn = bool(re.search(r"setSolid\([ \t]*runtime->solidArenas\([ \t]*\)[ \t]*\)",
                            loop or ""))
     say(CHK["pin-is-the-drawn-list"],
@@ -1891,19 +1894,50 @@ def in_loop(mutate):
     return arm
 
 
+def pin_branch_span(loop):
+    """(start, end) of the step loop's whole pin refresh as it stands since batch 137:
+    `if (runtime) { space.setSolid(runtime->solidArenas()); } else { <the geometric
+    lookup and its guarded pin> }`, from the start of the `if` line to the newline
+    after the `else` block's closing brace. None when the shape is not there.
+
+    Brace-matched and not deleted line by line, because deleting the runtime
+    branch's header and call alone leaves its `} else {` with no `if` to belong to --
+    the arm built that way was `expected '}' before 'else'`, a mutant of nothing
+    (review-14 F3's class, found again by arm_compile_check.sh)."""
+    m = re.search(r"(?m)^[ \t]*if[ \t]*\([ \t]*runtime[ \t]*\)[ \t]*\{[ \t]*\n"
+                  r"[ \t]*space\.setSolid\([ \t]*runtime->solidArenas\([ \t]*\)[ \t]*\);", loop)
+    if not m:
+        return None
+    then = block_span_from(loop, m.start())
+    if then is None:
+        return None
+    e = re.match(r"[ \t]*else[ \t]*\{", loop[then[1]:])
+    if not e:
+        return None
+    other = block_span_from(loop, then[1] + e.start())
+    if other is None:
+        return None
+    end = other[1]
+    if loop[end:end + 1] == "\n":
+        end += 1
+    return (m.start(), end)
+
+
 def strip_all_set_solid(loop):
     """Remove every in-loop solid-pin site, runtime branch and geometric branch
     both. Deleting only one leaves the other refreshing the pin, so the mutant would
-    test nothing."""
-    out = re.sub(r"(?m)^[ \t]*if[ \t]*\([ \t]*runtime[ \t]*\)[ \t]*\{[ \t]*\n"
-                 r"[ \t]*space\.setSolid\([ \t]*runtime->solidArenas\([ \t]*\)[ \t]*\);"
-                 r"[ \t]*\n", "", loop)
+    test nothing. The current if/else is removed WHOLE (pin_branch_span), so what is
+    left is a program; the single-site shapes are still stripped after it."""
+    out = loop
+    sp = pin_branch_span(out)
+    if sp is not None:
+        out = out[:sp[0]] + out[sp[1]:]
     out = re.sub(r"(?m)^[ \t]*if[ \t]*\(solid\)[ \t]*\{[ \t]*\n"
                  r"[ \t]*space\.setSolid\([ \t]*\{[ \t]*\*solid[ \t]*\}[ \t]*\);[ \t]*\n[ \t]*\}[ \t]*\n",
                  "", out)
-    out = re.sub(r"(?m)^[ \t]*if[ \t]*\([ \t]*![ \t]*runtime->currentArena\([ \t]*\)"
+    out = re.sub(r"(?m)^[ \t]*if[ \t]*\([ \t]*(?:runtime[ \t]*&&[ \t]*)?![ \t]*runtime->currentArena\([ \t]*\)"
                  r"\.empty\([ \t]*\)[ \t]*\)[ \t]*\{[ \t]*\n"
-                 r"[ \t]*space\.setSolid\([ \t]*runtime->currentArena\([ \t]*\)[ \t]*\);[ \t]*\n"
+                 r"[ \t]*space\.setSolid\([ \t]*\{?[ \t]*runtime->currentArena\([ \t]*\)[ \t]*\}?[ \t]*\);[ \t]*\n"
                  r"[ \t]*\}[ \t]*\n", "", out)
     return out
 
@@ -2110,40 +2144,54 @@ def arm_pin_from_the_runtime(text):
     arena instead of the arena under Kurt. The crossing is ported now, so this is no
     longer the spawn arena forever -- but it is still ONE name where the oracle pins
     the drawn LIST (current + active second), so the room behind the open door is not
-    solid and a door walk falls through it (review-6 F1)."""
-    mutated, n = re.subn(
-        r"(?m)^[ \t]*const[ \t]+std::string\*[ \t]+solid[ \t]*=[ \t]*\n"
-        r"[ \t]*space\.arenaAt\([^;]*;[ \t]*\n"
-        r"[ \t]*if[ \t]*\([ \t]*solid[ \t]*\)[ \t]*\{[ \t]*\n"
-        r"[ \t]*space\.setSolid\([ \t]*\{[ \t]*\*solid[ \t]*\}[ \t]*\);[ \t]*\n[ \t]*\}[ \t]*\n",
-        "                if (!runtime->currentArena().empty()) {\n"
-        "                    space.setSolid(runtime->currentArena());\n"
-        "                }\n", text)
-    return mutated if n else text
+    solid and a door walk falls through it (review-6 F1).
 
-
-def arm_frozen_pin_added(text):
-    """Batch 99's runtime pin put back ALONGSIDE the geometric refresh, and placed
-    AFTER it, so it is the last writer and the pin ends up the runtime's single name
-    whatever the geometric probe found -- which drops the oracle's active second.
-    Review-7 F2: the arm above, which REPLACES the geometric block, trips check 5
-    first (the guarded `arenaAt` shape is simply gone), so check 6 had no mutation
-    that isolated it and could be stubbed to a pass generator without the suite
-    noticing. This mutant leaves check 5's shape intact, so only check 6 can catch
-    it."""
+    Since batch 137 `setSolid` takes a list of names and the refresh is an if/else on
+    the runtime, so the batch-99 shape is put back the way it would be written
+    against that API: the whole if/else replaced by one guarded pin of the runtime's
+    single name, `setSolid({runtime->currentArena()})`. The old text handed `setSolid`
+    a bare `std::string`, in the branch where the runtime is null -- a mutant that did
+    not compile (arm_compile_check.sh)."""
     sp = STEP_LOOP
     if sp is None:
         return text
     a, b = sp
     loop = text[a:b]
-    m = re.search(r"(?m)^[ \t]*if[ \t]*\(solid\)[ \t]*\{[ \t]*\n"
-                  r"[ \t]*space\.setSolid\([ \t]*\{[ \t]*\*solid[ \t]*\}[ \t]*\);[ \t]*\n[ \t]*\}[ \t]*\n", loop)
+    pin = pin_branch_span(loop)
+    if pin is None:
+        return text
+    return text[:a] + loop[:pin[0]] + \
+        "                if (runtime && !runtime->currentArena().empty()) {\n" \
+        "                    space.setSolid({runtime->currentArena()});\n" \
+        "                }\n" + loop[pin[1]:] + text[b:]
+
+
+def arm_frozen_pin_added(text):
+    """Batch 99's runtime pin put back ALONGSIDE the drawn-list refresh, and placed
+    AFTER it, so it is the last writer and the pin ends up the runtime's single name
+    whatever the drawn list held -- which drops the oracle's active second.
+    Review-7 F2: the arm above, which REPLACES the pin refresh, trips check 5 first
+    (the guarded `arenaAt` shape is simply gone), so check 6 had no mutation that
+    isolated it and could be stubbed to a pass generator without the suite noticing.
+    This mutant leaves check 5's shape intact, so only check 6 can catch it.
+
+    It lands in the RUNTIME branch, right after `setSolid(runtime->solidArenas())`,
+    and hands `setSolid` a one-name list. The arm used to splice it after the
+    geometric `if (solid)` block -- the branch where the runtime is null -- with a bare
+    `std::string`, which has not compiled since batch 137 (arm_compile_check.sh)."""
+    sp = STEP_LOOP
+    if sp is None:
+        return text
+    a, b = sp
+    loop = text[a:b]
+    m = re.search(r"(?m)^[ \t]*space\.setSolid\([ \t]*runtime->solidArenas\([ \t]*\)[ \t]*\);"
+                  r"[ \t]*\n", loop)
     if not m:
         return text
     return text[:a] + loop[:m.end()] + \
-        "                if (!runtime->currentArena().empty()) {\n" \
-        "                    space.setSolid(runtime->currentArena());\n" \
-        "                }\n" + loop[m.end():] + text[b:]
+        "                    if (!runtime->currentArena().empty()) {\n" \
+        "                        space.setSolid({runtime->currentArena()});\n" \
+        "                    }\n" + loop[m.end():] + text[b:]
 
 
 def arm_pitch_ignores_runtime(text):
@@ -2212,16 +2260,21 @@ def arm_drawn_list_is_the_start_arena(text):
 
 
 def arm_objects_before_arena(text):
-    """Move the whole object pass above the arena draw. The pass still runs and
-    still skips what it should, so only the ORDER check can catch it -- which is
-    the point: the C#'s order is the picture, not an implementation detail.
+    """Draw the whole object pass before the arena. The pass still runs and still
+    skips what it should, so only the ORDER check can catch it -- which is the
+    point: the C#'s order is the picture, not an implementation detail.
 
     Review-14 F3: this arm used `text.find("if (arena) {")`, which is the FIRST of the
-    three `if (arena)` blocks in the file -- the one at :265, above the declaration of
+    three `if (arena)` blocks in the file -- the one above the declaration of
     `runtime` -- so the mutant moved the pass into a scope where its own identifiers
-    do not exist and did not compile. It now anchors on the arena block INSIDE the
-    frame, and moves the pass's header with its body: the old splice left `if
-    (runtime)` glued to whatever followed the pass, which is not a program either."""
+    do not exist and did not compile. It then anchored on the last `if (arena) {` in
+    the frame, which stopped being the arena DRAW when the draw became `if (arena &&
+    frameDrawn && !strikeFrame)`: the pass landed above the stream step, ahead of the
+    `layeredBack` and `roundWatching` it reads -- a mutant of nothing again
+    (arm_compile_check.sh). So the pass now stays where its identifiers are declared
+    and the ARENA DRAW -- the innermost brace-matched `if` block holding
+    `arenaViews.draw(*frameDrawn` -- moves to just after it: the same swap of the two
+    draws, and a program."""
     op = object_pass(text)
     if op is None:
         return text
@@ -2229,12 +2282,20 @@ def arm_objects_before_arena(text):
     if frame is None or not (frame[0] <= op["start"] < frame[1]):
         return text
     hdr_at = op["start"] + 1 - len(op["header"])
-    block = text[hdr_at:op["end"]]
-    arena_at = text.rfind("if (arena) {", frame[0], hdr_at)
-    if arena_at < 0:
+    call = text.find("arenaViews.draw(*frameDrawn", frame[0], hdr_at)
+    if call < 0:
         return text
-    rest = text[:hdr_at] + text[op["end"]:]
-    return rest[:arena_at] + block + "\n\n        " + rest[arena_at:]
+    draw_at = draw = None
+    for m in reversed(list(re.finditer(r"(?m)^[ \t]*if[ \t]*\(", text[frame[0]:call]))):
+        sp = block_span_from(text, frame[0] + m.end())
+        if sp is not None and sp[0] < call < sp[1]:
+            draw_at, draw = frame[0] + m.start(), sp
+            break
+    if draw is None or draw[1] > hdr_at:
+        return text
+    end = draw[1] + 1 if text[draw[1]:draw[1] + 1] == "\n" else draw[1]
+    block = text[draw_at:end]
+    return text[:draw_at] + text[end:op["end"]] + "\n" + block + text[op["end"]:]
 
 
 def arm_objects_ungated(text):

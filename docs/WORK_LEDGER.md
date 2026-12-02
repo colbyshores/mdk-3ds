@@ -6039,3 +6039,31 @@ What is worse, plainly:
 - **Why the pad never steered before:** the board's C# steer reads the mouse, but `Player::mouseLook` drains `mouseX` every frame before the steps, so the circle pad's look never reached the board; and up/down had no path at all.
 - **Review (fresh read-only):** no blockers. Taken: the circle pad stops looking on the board (it would have tilted the camera to its clamp while pushing); the push needs the stick held more up than sideways (accelerate() takes any non-zero input as a full push, so steering would also have pushed); the comment's reason corrected; the docs. Parity: with the stick centred every path is the C#'s (the Linux frontend never sets the stick).
 - **Evidence:** `snowboard_stick_tests.cpp` (new) and `input_3ds_tests.cpp`'s board-mode checks pass, `bomber_cursor_tests` unchanged; host suite and gates: see the commit. Feel on the console: the owner's test build.
+
+## 2026-12-02 -- the 40 mutants arm_compile_check.sh could not compile, re-anchored
+
+- **What:** every mutation arm and probe that `tests/scripts/arm_compile_check.sh` could not build now compiles for the 3DS target and still turns the check it names red. Test scripts only, no product source.
+  - `main_3ds_flow_test.sh` (4 arms):
+    - arm 00 (the in-loop refresh deleted) removes the whole `if (runtime) {...} else {...}` pin refresh, using the new brace-matched `pin_branch_span`. The old line-by-line strip left a dangling `} else {`.
+    - arm 15 (batch 99's single-name pin) replaces that if/else with `setSolid({runtime->currentArena()})`.
+    - arm 16 (the frozen pin added as the last writer) now lands in the runtime branch, as a one-name list.
+    - arm 18 (objects before the arena) moves the arena-draw block below the object pass. Moving the pass up had put it ahead of the `layeredBack`/`roundWatching` it reads.
+    - Check 6's `frozen` pattern now also matches the brace-initialised one-name list (`setSolid({runtime->currentArena()`). This widens the refusal. Without it, the batch-137 spelling of the defect would pass.
+  - `c3d_frame_test.sh` (29 arms, 7 probes):
+    - 18 arms append a write after the index expansion's helper call. Each now declares the `uint8_t* pixel = pixels + slot * 4u;` that expandIndexRows no longer has, and the `out[(size_t)x * 4 ...]` spellings became `pixels[slot * 4u ...]`.
+    - 9 third-filler arms and 3 probes take the `mipLevels` that the rewired call site passes.
+    - Arm 15 records a `PreparedDraw` (what `drawRecorded` takes now).
+    - Arm 101 is re-anchored on the column-0 `void mdk_render_begin_frame`.
+    - Probe 04 passes `levels` to both expansions.
+    - Probe 08 puts its `using mdk::pica::texelBytes;` after the includes, ahead of every call it unqualifies.
+    - Probe 14 is re-anchored on the RGBA call, whose `row` it reads.
+    - Probe 27 hoists its local above the braceless `if (!prepacked)`.
+  - No arm was obsolete and none was deleted.
+- **Why:** an arm that cannot build is a mutant of nothing (review-14 F3). The mutations had gone stale as the code moved on (docs/OPEN_ITEMS.md, closed).
+- **Evidence:**
+  - `arm_compile_check.sh`: PASS, 287 mutants, 0 diagnostics.
+  - `c3d_frame_test.sh`: PASS, 67 checks, 168 arms red, 29 probes green.
+  - `main_3ds_flow_test.sh`: PASS, 22 checks, 64 arms red, 24 probes green.
+  - `make -C tests/scripts test`: rc 0.
+  - `gates_batch_integrity.py --staged`: PASS.
+  - A fresh read-only review found nothing material, and it judged the check-6 change a strengthening.
