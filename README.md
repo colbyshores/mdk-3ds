@@ -119,8 +119,10 @@ Y and A strafe; L jump; R fire; d-pad left and right pick the item, up sniper mo
 the item; in sniper mode X and B zoom. SELECT toggles running on and off. START opens the
 pause menu. On a New 3DS also: ZL toggles running too, ZR held runs while the toggle is off
 (and jogs while it is on), and the C-Stick walks; the pause menu's SWAP STICKS makes the
-circle pad walk and the C-Stick look. A `controls.ini` from an older build is updated on the
-first start (the old one is kept as `controls.v1.ini`).
+circle pad walk and the C-Stick look. In the bomber's sight the circle pad moves the target,
+and on the snowboard it steers (left and right) and pushes or brakes (up and down) instead of
+looking, as X, B, Y and A do. A `controls.ini` from an older build is updated on the first
+start (the old one is kept as `controls.v1.ini`).
 
 **A .cia** (optional): `make -C mdk_3ds cia` (the version is `mdk_3ds/cia/VERSION`) also needs
 [makerom](https://github.com/3DSGuy/Project_CTR), which is not part of devkitPro, on the `PATH`

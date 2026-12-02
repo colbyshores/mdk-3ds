@@ -168,7 +168,11 @@ void Snowboard::update(const Input& input, float delta) {
 
     steer_ = steer(steer_, controls ? turnInput(input, dt) : 0.0f, grounded_, &turnTicks_, dt);
     if (grounded_) {
-        updateSpeed(controls ? input.axis(kKeyForward, kKeyBack) : 0.0f, controls, dt);
+        // The left stick pushes and brakes as forward and back do (owner,
+        // 2026-12-02; the port's addition, as the bomber's cursor), when held
+        // more up or down than sideways; the harder of stick and keys wins
+        // (speedInput). A centred stick leaves the C#'s keys alone.
+        updateSpeed(controls ? speedInput(input) : 0.0f, controls, dt);
     } else {
         side_ = moveToward(side_, 0.0f, kSideAirBrake * dt);
     }
@@ -542,16 +546,37 @@ float Snowboard::jumpPivot(float frame, float pivot, float seconds) {
                                          : mathMin(pivot + seconds, kDefaultPivot);
 }
 
+float Snowboard::speedInput(const Input& input) {
+    // The stick pushes or brakes only when it is held more up or down than
+    // sideways (an exact diagonal counts as up or down): steering with it (mostly sideways) must not also push or brake,
+    // and accelerate() takes any non-zero input as a full push or brake, as the
+    // keys are (review, 2026-12-02).
+    const float stickY = fabsf(input.stickY) >= fabsf(input.stickX) ? input.stickY : 0.0f;
+    return dominantAxis(input.axis(kKeyForward, kKeyBack), stickY);
+}
+
 float Snowboard::turnInput(const Input& input, float dt) {
     // C# Snowboard.TurnInput (Snowboard.cs:486-496): the larger of the turn and strafe
     // keys x 4 (the strafe on a tie), or the mouse's 4 x clamp(dx / dt, +-4) when it moved.
+    const float turn = input.axis(kKeyTurnRight, kKeyTurnLeft);
+    const float strafe = input.axis(kKeyStrafeRight, kKeyStrafeLeft);
+    const float keys = fabsf(strafe) < fabsf(turn) ? turn : strafe;
+    // THE LEFT STICK STEERS as the turn and strafe keys do (owner, 2026-12-02;
+    // the port's addition, as the bomber's cursor): a full tilt is a held key, a
+    // gentle one a gentler carve, the harder of stick and keys winning. On the
+    // 3DS the circle pad is the board's while Kurt rides it (input_3ds.h
+    // HidFrame::boardSteers): it does not look, so its x reaches here as stickX
+    // alone. (The mouse branch below is the C#'s; in this port Player::mouseLook
+    // drains mouseX every frame before the steps, so it does not steer the board
+    // on either frontend -- an older gap, left as it is.) A centred stick leaves
+    // the C#'s order as it was.
+    if (input.stickX != 0.0f) {
+        return kSteerRate * dominantAxis(keys, input.stickX);
+    }
     if (input.mouseX != 0.0f && dt > 0.0f) {
         return kSteerRate * clamp(input.mouseX * kMouseUnits / dt, -kMouseLimit, kMouseLimit);
     }
-
-    const float turn = input.axis(kKeyTurnRight, kKeyTurnLeft);
-    const float strafe = input.axis(kKeyStrafeRight, kKeyStrafeLeft);
-    return kSteerRate * (fabsf(strafe) < fabsf(turn) ? turn : strafe);
+    return kSteerRate * keys;
 }
 
 }  // namespace scripts

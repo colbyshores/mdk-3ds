@@ -12,6 +12,7 @@
 // (the player / follow camera) applies that scale, exactly as the C# does.
 // ============================================================================
 
+#include <math.h>
 #include <stdint.h>
 
 namespace mdk {
@@ -90,5 +91,15 @@ struct Input {
         return y;
     }
 };
+
+// The larger-magnitude of a digital axis (-1, 0 or 1, from the keys) and the
+// left stick's (Input::stickX/stickY): a held button is a full axis, a gentle
+// stick push a smaller one. The stick wins a tie -- it is the deliberate,
+// current direction, where a key may just still be held. The bomber's cursor
+// (scripts/bomber.cpp) and the snowboard's steering and speed
+// (scripts/snowboard.cpp) both take the stick this way.
+inline float dominantAxis(float digital, float analog) {
+    return fabsf(analog) >= fabsf(digital) ? analog : digital;
+}
 
 } // namespace mdk

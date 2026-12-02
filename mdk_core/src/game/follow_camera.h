@@ -244,6 +244,12 @@ public:
     float arenaPitch() const { return _arenaPitch; }
     // The mouse's look (degrees down), for the tests.
     float lookOffset() const { return _lookOffset; }
+    // The look offset back to none: the camera's own pitch frames the view. The
+    // 3DS calls it when Kurt mounts the snowboard, whose circle pad then steers
+    // instead of looking (input_3ds.h HidFrame::boardSteers) -- a look he mounted
+    // with would otherwise hold for the whole ride. Not the C#'s; the Linux
+    // frontend never calls it.
+    void clearLook() { _lookOffset = 0.0f; }
 
     // The air tilt, in degrees. Read-only for the same reason as arenaPitch(): the
     // host harness pins the oracle's NaN propagation at this camera's MathF.Max.

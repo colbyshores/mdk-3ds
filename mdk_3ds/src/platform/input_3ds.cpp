@@ -175,16 +175,20 @@ void input3dsApply(const HidFrame& frame, float seconds, const ControlBindings& 
     // walks; swapped, the circle pad walks and the C-Stick looks. The swap needs
     // a C-Stick: without one the setting is ignored.
     const bool swapped = frame.hasCStick && frame.swapSticks;
+    // On the snowboard the circle pad is the board's (HidFrame::boardSteers): it
+    // neither walks nor looks, and reaches the board through stickX/stickY above.
     if (frame.hasCStick) {
         if (swapped) {
-            input3dsStickWalk(frame.padX, frame.padY, input);
+            if (!frame.boardSteers) {
+                input3dsStickWalk(frame.padX, frame.padY, input);
+            }
         } else {
             input3dsStickWalk(frame.stickX, frame.stickY, input);
         }
     }
     if (swapped) {
         addLook(frame.stickX, frame.stickY, seconds, input);
-    } else {
+    } else if (!frame.boardSteers) {
         addLook(frame.padX, frame.padY, seconds, input);
     }
 }

@@ -129,6 +129,12 @@ struct HidFrame {
     // walks and the C-Stick looks. IGNORED without a C-Stick, so an Old 3DS can
     // never lose its only look to a stale setting.
     bool swapSticks = false;
+    // KURT RIDES THE SNOWBOARD (owner, 2026-12-02): the circle pad is the board's.
+    // It neither looks nor (swapped) walks; Input::stickX/stickY still carry it,
+    // and the board steers with its x and pushes or brakes with its y
+    // (scripts/snowboard.cpp), as the bomber's cursor moves with it. The C-Stick
+    // keeps its job (walking -- the board reads those keys -- or, swapped, looking).
+    bool boardSteers = false;
 };
 
 // The circle pad's reach: the magnitude libctru reports at full tilt. Measured
@@ -213,7 +219,8 @@ void input3dsScopeButtons(uint32_t held, const ControlBindings& bindings, Input*
 // second time (see the trap above). `input` must be the frame's own — the mouse
 // it accumulates belongs to this frame. `hasCStick` is APT_CheckNew3DS's answer
 // (the C-Stick is read only then); `swapSticks` the setting, ignored without it.
+// `boardSteers`: Kurt rides the snowboard (HidFrame::boardSteers).
 uint32_t input3dsPoll(Input* input, float seconds, const ControlBindings& bindings,
-                      bool hasCStick, bool swapSticks);
+                      bool hasCStick, bool swapSticks, bool boardSteers = false);
 
 } // namespace mdk
