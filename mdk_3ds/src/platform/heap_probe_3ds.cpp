@@ -6,6 +6,7 @@
 
 #include <3ds.h>
 #include <malloc.h>
+#include <new>
 #include <stdlib.h>
 
 #include "platform/log_3ds.h"
@@ -23,15 +24,48 @@ namespace {
 //   arena    bytes sbrk'd from the heap reservation so far
 //   used     bytes currently handed out (uordblks)
 //   free     free space inside that arena (fordblks)
+//   big      the largest single block an allocation could get now
+//            (heapLargestFree: a hole, the top chunk, or sbrk's headroom)
 // `peak` is the run's high-water mark of `used`, which is what an arena
 // budget has to fit under. `lin` is the GPU heap's free bytes
 // (linearSpaceFree), the other half of the split: a texture allocation fails
 // with invisible geometry, not an abort, so it is logged beside the malloc
-// numbers on every probe. No probe on this path allocates (log3dsPrintf
-// writes through a static FILE buffer, not newlib's heap).
+// numbers on every probe. log3dsPrintf writes through a static FILE buffer,
+// not newlib's heap; the `big` bisection frees every block it takes.
 static uint32_t g_heapPeak = 0;
 
+// The bisection's resolution: 4 KiB, ~13 trials over a 32 MB heap.
+const uint32_t kLargestStep = 4096u;
+
 } // namespace
+
+uint32_t heapLargestFree() {
+    // The allocator's lock is recursive (newlib mlock.c over libctru's recursive
+    // lock): held across the trials, the streaming worker on core 1 cannot
+    // allocate between a trial and its free -- a trial that took the last big
+    // block must not be what refuses somebody else's allocation.
+    //
+    // _malloc_r/_free_r, NOT malloc/free: GCC knows malloc and free as builtins
+    // and deletes a malloc whose result is only freed -- at -O2 every trial
+    // "succeeded" and `big` read the whole heap (review, 2026-12-02). The
+    // reentrant entry points are plain calls it cannot fold away.
+    struct _reent* const r = _REENT;
+    __malloc_lock(r);
+    uint32_t lo = 0;
+    uint32_t hi = (uint32_t)envGetHeapSize();
+    while (hi - lo > kLargestStep) {
+        const uint32_t mid = lo + (hi - lo) / 2u;
+        void* trial = _malloc_r(r, mid);
+        if (trial) {
+            _free_r(r, trial);
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    __malloc_unlock(r);
+    return lo;
+}
 
 void heapProbe(const char* tag) {
     struct mallinfo mi = mallinfo();
@@ -39,9 +73,11 @@ void heapProbe(const char* tag) {
     if (used > g_heapPeak) {
         g_heapPeak = used;
     }
-    mdk::log3dsPrintf("mem[%s]: cap=%u arena=%u used=%u free=%u peak=%u lin=%u",
+    const uint32_t big = heapLargestFree();
+    mdk::log3dsPrintf("mem[%s]: cap=%u arena=%u used=%u free=%u big=%u peak=%u lin=%u",
                       tag, (unsigned)envGetHeapSize(), (unsigned)mi.arena, (unsigned)used,
-                      (unsigned)mi.fordblks, (unsigned)g_heapPeak, (unsigned)linearSpaceFree());
+                      (unsigned)mi.fordblks, (unsigned)big, (unsigned)g_heapPeak,
+                      (unsigned)linearSpaceFree());
 }
 
 uint32_t heapUsedNow() {
@@ -49,11 +85,19 @@ uint32_t heapUsedNow() {
     return (uint32_t)mi.uordblks;
 }
 
-// With -fno-exceptions libstdc++'s operator new calls this and then aborts,
-// so the handler is the only place that can name the allocation that ran
-// the heap dry. Without it an OOM is a silent exit with no last line.
+void heapLogRefusal(const char* what, size_t bytes) {
+    struct mallinfo mi = mallinfo();
+    mdk::log3dsPrintf("heap: %s REFUSED: %u bytes asked, largest block %u, free %u in an "
+                      "arena of %u (cap %u)",
+                      what, (unsigned)bytes, (unsigned)heapLargestFree(), (unsigned)mi.fordblks,
+                      (unsigned)mi.arena, (unsigned)envGetHeapSize());
+}
+
+// With -fno-exceptions libstdc++'s aligned operator new calls this and then
+// aborts, so the handler is the only place that can name the allocation that
+// ran the heap dry. Without it an OOM is a silent exit with no last line.
 void onHeapExhausted() {
-    // The run is over: write what is queued first, so the two lines below fit.
+    // The run is over: write what is queued first, so the lines below fit.
     mdk::log3dsDrain();
     heapProbe("OOM");
     mdk::log3dsPrintf("FATAL: operator new failed -- the main heap is exhausted");
@@ -61,4 +105,37 @@ void onHeapExhausted() {
     abort();
 }
 
+void onHeapExhaustedSized(size_t bytes) {
+    mdk::log3dsDrain();
+    heapProbe("OOM");
+    heapLogRefusal("operator new", bytes);
+    mdk::log3dsPrintf("FATAL: operator new failed -- the main heap is exhausted");
+    mdk::log3dsClose();
+    abort();
+}
+
 } // namespace mdk
+
+// THE REPLACED operator new (C++ [replacement.functions]): libstdc++'s own takes
+// the same malloc and, on failure, calls the new handler without the size -- so
+// the 1.0.5 abort said "exhausted" with 25.7 MB free and could not say what was
+// asked for. This one asks malloc and, on failure, logs the size and the largest
+// block before it aborts. The array form forwards here; libstdc++'s operator
+// delete (free) pairs with both. libsupc++'s nothrow forms call this one too --
+// std::stable_sort's temporary buffer (texture_archive, arena_scene, end_level)
+// is the tree's only user -- so a refused buffer there aborts with this line,
+// as it aborted through the new handler before.
+void* operator new(std::size_t size) {
+    if (size == 0) {
+        size = 1;
+    }
+    void* p = malloc(size);
+    if (!p) {
+        mdk::onHeapExhaustedSized(size);
+    }
+    return p;
+}
+
+void* operator new[](std::size_t size) {
+    return operator new(size);
+}

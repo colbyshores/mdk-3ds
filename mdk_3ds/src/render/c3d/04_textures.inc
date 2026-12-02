@@ -129,6 +129,25 @@ static bool expandIndexRows(const uint8_t* indices, int32_t width, int32_t fromY
     return sawTransparent;
 }
 
+// A PIXEL BUFFER THE MAIN HEAP REFUSED. The expansions below and the chunked one
+// (04_expansion.inc) take multi-megabyte blocks from the main heap, and a
+// fragmented heap refuses them with megabytes free; the caller then reports a
+// texture that is not there -- a black picture, a fall "refused by the renderer"
+// -- and nothing said why (CIA 1.0.5 after level 3, 2026-12-02). Each refusal is
+// logged with the heap's largest block (heap_probe_3ds.h): the first 64, then
+// every 64th, so a texture retried at every draw cannot flood the log.
+static void logPixelsRefused(int32_t width, int32_t height, size_t bytes) {
+    static uint32_t refusals = 0;
+    refusals++;
+    if (refusals > 64u && (refusals % 64u) != 0u) {
+        return;
+    }
+    char what[64];
+    snprintf(what, sizeof(what), "texture %dx%d pixel buffer (refusal %u)", (int)width,
+             (int)height, (unsigned)refusals);
+    mdk::heapLogRefusal(what, bytes);
+}
+
 static uint8_t* expandIndices(const uint8_t* indices, int32_t width, int32_t height,
                               const uint8_t* paletteRgba, int32_t paddedWidth,
                               int32_t paddedHeight, int32_t mipLevels) {
@@ -137,6 +156,7 @@ static uint8_t* expandIndices(const uint8_t* indices, int32_t width, int32_t hei
     const size_t texels = mdk::pica::mipChainTexels(paddedWidth, paddedHeight, mipLevels);
     uint8_t* pixels = static_cast<uint8_t*>(malloc(texels * 4));
     if (!pixels) {
+        logPixelsRefused(width, height, texels * 4);
         return nullptr;
     }
     // The padding is transparent. Each source row is read at its own stride:
@@ -179,6 +199,7 @@ static uint8_t* expandRgba(const uint8_t* source, int32_t width, int32_t height,
     const size_t texels = mdk::pica::mipChainTexels(paddedWidth, paddedHeight, mipLevels);
     uint8_t* pixels = static_cast<uint8_t*>(malloc(texels * 4));
     if (!pixels) {
+        logPixelsRefused(width, height, texels * 4);
         return nullptr;
     }
     memset(pixels, 0, texels * 4);

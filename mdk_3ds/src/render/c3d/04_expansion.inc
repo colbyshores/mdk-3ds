@@ -85,6 +85,7 @@ static int32_t startExpansion(RendererC3D* renderer, C3dTexture& texture, bool f
                                                     texture.expandLevels);
     texture.expandPixels = static_cast<uint8_t*>(malloc(texels * 4u));
     if (!texture.expandPixels) {
+        logPixelsRefused(texture.realWidth, texture.realHeight, texels * 4u);
         return 0;
     }
     memset(texture.expandPixels, 0, texels * 4u);

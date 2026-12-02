@@ -39,6 +39,7 @@
 #include "platform/controls_3ds.h"
 #include "platform/input_3ds.h"
 #include "updater/mdk_updater.h"
+#include "platform/heap_probe_3ds.h"
 #include "platform/log_3ds.h"
 #include "platform/run_end_3ds.h"
 #include "render/render_c3d_hd_set.h"
@@ -250,6 +251,7 @@ flow::Screen runFrontScreens3ds(FrontScreens3ds* front) {
     bool statsOpen = false;
     bool statsAudio = false;
     bool promptOpen = false;
+    StatsScreen::Phase statsPhaseProbed = StatsScreen::Phase::None;
     auto closeStats = [&]() {
         if (!statsOpen) {
             return;
@@ -261,6 +263,7 @@ flow::Screen runFrontScreens3ds(FrontScreens3ds* front) {
             statsAudio = false;
         }
         statsOpen = false;
+        heapProbe("stats-close");
     };
     auto openStats = [&](flow::Screen shown) {
         closeStats();
@@ -290,6 +293,8 @@ flow::Screen runFrontScreens3ds(FrontScreens3ds* front) {
         }
         front->settings->applyAudio(&device);
         statsOpen = true;
+        statsPhaseProbed = stats->phase();   // the open's probe below is its first page's
+        heapProbe(all ? "stats-open" : "briefing-open");
         if (all) {
             log3dsPrintf("flow: the statistics after level %d (from %s, heads %d, audio %d)",
                          (int)flow.state().level, StatsScreen::phaseName(stats->phase()),
@@ -325,6 +330,7 @@ flow::Screen runFrontScreens3ds(FrontScreens3ds* front) {
             fallCensusOpen = false;
         }
         fall->close(front->renderer);
+        heapProbe("fall-close");
     };
     // C# Show for the fall: a new FallScreen and its output. False when its data
     // did not load: the caller skips it the C#'s way.
@@ -346,6 +352,7 @@ flow::Screen runFrontScreens3ds(FrontScreens3ds* front) {
                         (Kurt::Difficulty)front->settings->difficulty, seed, options, print, &why)) {
             log3dsPrintf("flow: the fall of level %d did not load (%s)", (int)flow.state().level,
                          why.c_str());
+            heapProbe("fall-refused");
             return false;
         }
         audio::SoundDevice& device = fall->mixer().device();
@@ -359,6 +366,7 @@ flow::Screen runFrontScreens3ds(FrontScreens3ds* front) {
         front->settings->applyAudio(&device);
         log3dsPrintf("flow: the fall before level %d (seed %d, audio %d)", (int)flow.state().level,
                      (int)seed, fallAudio ? 1 : 0);
+        heapProbe("fall-open");
         mdk_render_texture_census(front->renderer, &fallCensusAtRun);
         mdk_render_log_texture_census("fall open", fallCensusAtOpen, fallCensusAtRun);
         fallCensusOpen = true;
@@ -634,6 +642,14 @@ flow::Screen runFrontScreens3ds(FrontScreens3ds* front) {
             statsKeys.prompt.accept = keys.accept;
             statsKeys.prompt.back = keys.back;
             next = stats->frame(statsKeys, elapsed);
+            // A page change makes its picture (the Intermission's, the map's): the
+            // heap after it, once a page.
+            if (stats->phase() != statsPhaseProbed) {
+                statsPhaseProbed = stats->phase();
+                char tag[40];
+                snprintf(tag, sizeof(tag), "stats %s", StatsScreen::phaseName(statsPhaseProbed));
+                heapProbe(tag);
+            }
             if ((stats->prompt() != nullptr) != promptOpen) {
                 promptOpen = stats->prompt() != nullptr;
                 log3dsPrintf("statistics: the save prompt %s at frame %lu",

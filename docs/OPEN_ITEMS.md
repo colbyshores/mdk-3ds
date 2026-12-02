@@ -18,6 +18,10 @@ The owner's first play test showed severe stutter on entering a new area, which 
 - **Not a build fault:** a console with a wrong clock fails `BADCERT_EXPIRED`/`BADCERT_FUTURE` (the appliance did, 2026-12-01); the check is silent and the game plays.
 - Runbook: vault `20-runbooks/3ds-updater-integration-and-archive-org-release.md`; incident `40-incidents/2026-12-01-updater-held-4mb-main-heap-cia-oom.md`.
 
+## The Linux frame gate's L3_f1 hash moved without a code change (2026-12-02)
+
+`tools/runner/gates_frames.py` (run by `tests/scripts/frame_gate_test.sh`) renders `L3_f1` with the prebuilt `build-linux/mdk` through lavapipe on `:99` and now gets `3e3242b9aa8facab` instead of the recorded `bd89590432e89a1e`; the suite passed on 2026-12-01 with the same binary (`linux_binary_fresh_test` says it matches the sources) and no package was installed since. Found while committing 3DS-only work on `fix/level-end-hang`; not investigated. Next: capture the frame, diff it against the reference, and find what in the environment changed (lavapipe/LLVM, the data dir, a stray config).
+
 ## Testability and the oracle harness
 
 - Oracle/goldens compare fixed table + script fields, not velocity, `alarm_ticks`,

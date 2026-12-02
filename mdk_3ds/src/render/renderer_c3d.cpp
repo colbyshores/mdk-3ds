@@ -72,6 +72,7 @@
 #include "mdk_c3d_shbin.h"
 #include "platform/vfp_fpscr.h"
 #include "platform/log_3ds.h"
+#include "platform/heap_probe_3ds.h"
 #include "platform/async_file_reader.h"
 
 // THIS FILE IS A SINGLE TRANSLATION UNIT ASSEMBLED FROM c3d/*.inc
