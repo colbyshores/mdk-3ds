@@ -5993,3 +5993,11 @@ What is worse, plainly:
 - **Evidence:** `make -C mdk_3ds mdk.elf` clean; `tools/check.sh` as before (three gates PASS, the R11 screen's pre-existing hit only); full host suite green but the frame gate's live arm -- the same `3e3242b9aa8facab` with the rebuilt `build-linux/mdk` (the draw-queue change does not move the frame; docs/OPEN_ITEMS.md); `c3d_frame_test.sh` re-run on the final renderer files.
 - **Still open:** libctru's linear-heap rbtree nodes (one 20-byte main-heap block per live linear allocation, made wherever malloc finds room) and newlib's `_Balloc` cache still leave a few tiny pins a level; `big` holds steady with them (docs/OPEN_ITEMS.md).
 - **Commit:** this entry's commit on `fix/level-end-hang`.
+
+## 2026-12-02 -- the heap fix verified across the whole campaign on the appliance
+
+- **What:** the chain harness (`throwaway/chain-hw` a6d44774: `CHAIN=1` without `ALLOCMAP`, main heap at the CIA's 32,653,312) on `old3ds-lan167` with the committed fix (`edf4e42e`).
+- **Cycle 4** (Kurt not kept alive): levels 7, 6, 3 -- the owner's crash stretch -- and the fall before level 4: 0 REFUSED, 0 linear fallbacks, 0 FATAL, `big` 9.67 MB at every transition; a missile killed Kurt in that fall (nobody steers), which ended the run at the menu.
+- **Cycle 5** (the harness lands Kurt / ends the stream survived when nobody steering kills him; it did once, in the level-8 stream): levels 7, 6, 3, 4, 8, 5 in order, every fall loaded, the end reached at the main menu (`exiting after 58561 frames: harness chain done`). 0 REFUSED, 0 linear fallbacks, 0 FATAL, no new crash dump; `big` 11,352,128 and `arena` 21,266,400 at EVERY level-teardown, stream-teardown, stats-close, fall-close and menus-done -- the heap left by the sixth level is the heap left by the first. Peak used 26.08 MB of 32.65. The HD table forgotten at each level end (127/100/124/101/189/103 records), never kept.
+- **Before the fix, same harness:** an abort after the second level (cycles 1-2).
+- **Logs:** session scratchpad `chain/run4/`, `chain/run5/`.
