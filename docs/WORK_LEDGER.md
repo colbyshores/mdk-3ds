@@ -6001,3 +6001,9 @@ What is worse, plainly:
 - **Cycle 5** (the harness lands Kurt / ends the stream survived when nobody steering kills him; it did once, in the level-8 stream): levels 7, 6, 3, 4, 8, 5 in order, every fall loaded, the end reached at the main menu (`exiting after 58561 frames: harness chain done`). 0 REFUSED, 0 linear fallbacks, 0 FATAL, no new crash dump; `big` 11,352,128 and `arena` 21,266,400 at EVERY level-teardown, stream-teardown, stats-close, fall-close and menus-done -- the heap left by the sixth level is the heap left by the first. Peak used 26.08 MB of 32.65. The HD table forgotten at each level end (127/100/124/101/189/103 records), never kept.
 - **Before the fix, same harness:** an abort after the second level (cycles 1-2).
 - **Logs:** session scratchpad `chain/run4/`, `chain/run5/`.
+
+## 2026-12-02 -- release 1.0.6: the heap fragmentation fix
+
+- **What:** `mdk_3ds/cia/VERSION` 1.0.6 and `updater_host_local_version` 1.0.6 (moved together; AM refuses a same-version install). Carries `3bb3f93e` (the OOM evidence logging) and `edf4e42e` (the heap no longer fragments level by level), verified across the whole campaign on the appliance (entry above).
+- **Why (owner, 2026-12-02):** push to the fork and build; the CIA goes to the owner's 3DS over FTP for a local test first, and to archive.org and GitHub only after that test.
+- **Evidence:** the CIA's hashes and the FTP push below; publication after the owner's test.
