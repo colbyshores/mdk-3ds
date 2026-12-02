@@ -359,8 +359,8 @@ int main(int argc, char** argv) {
     // screen disposed, every voice stopped, the renderer's scope released
     // (Game.cs:539-547), then the next Viewer built.
     //
-    // THE ORDER OF THE TEARDOWN is at the level block's end (marked "END OF THE
-    // LEVEL"): Kurt's pack read settled, the music, the DSP path (its worker joined
+    // THE LEVEL ITSELF is runLevel3ds (level_3ds.cpp). THE ORDER OF ITS TEARDOWN is
+    // at its level block's end (marked "END OF THE LEVEL"): Kurt's pack read settled, the music, the DSP path (its worker joined
     // and its bank pins given back while the bank lives), the runtime, the pose
     // caches, the arena views; then the block's brace destroys the rest in reverse
     // order of declaration (the passes, the HUD, Kurt's sprite, the bank and its SNI
@@ -370,9 +370,6 @@ int main(int argc, char** argv) {
     // empty frames give the GPU its completion boundary (C3D_FrameBegin waits for the
     // last queue; the deferred releases are freed there, AGENTS.md P3) BEFORE the
     // next level allocates anything.
-    //
-    // The body is NOT re-indented (a 1900-line whitespace diff in a file other
-    // packages edit).
     // =====================================================================
     // What a level reads and writes of the session (level_3ds.h).
     mdk::LevelLoop3ds levelLoop{renderer,         flow,           screen,          exitReason,
