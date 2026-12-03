@@ -2333,90 +2333,21 @@ mdk::LevelEnd runLevel3ds(mdk::LevelLoop3ds& loop) {
                 scopeMonoOn = wantMono;
             }
         }
-        mdk_render_set_stereo(renderer, &frameStereo);
-        mdk_render_begin_frame(renderer, &params);
-        mdk_render_set_camera(renderer, &sceneCamera);
-
-        // The enhanced look's light (LevelLight.Update): the scripts' current
-        // arena's rig, or the start arena's before the runtime exists. The Linux
-        // build rebuilds it every frame; here it is rebuilt only when the arena
-        // CHANGES, because enhancedLighting walks the sky panorama and every
-        // triangle of the arena -- level-load work, not frame work, on an ARM11.
-        // The rig carries the haze's colour and density (SPEC.md 7.9).
-        {
-            const mdk::formats::Arena* lightArena = arena;
-            if (runtime) {
-                if (const mdk::formats::Arena* current =
-                        level.arenaNamed(runtime->currentArena())) {
-                    lightArena = current;
-                }
-            }
-            if (lightArena && lightArena != litArena) {
-                litArena = lightArena;
-                const mdk::Lighting rig = mdk::cachedLighting(lightCache, level, lightArena);
-                mdk_render_set_lighting(renderer, &rig);
-                mdk::log3dsPrintf("light: arena %s haze rgb=(%.3f,%.3f,%.3f) density=%.5f",
-                                  lightArena->name().c_str(), rig.haze_colour.r,
-                                  rig.haze_colour.g, rig.haze_colour.b, rig.haze_density);
-            }
-        }
-
-        // The sky first (see SkyRange): centred on the camera, DoubleSided -- only when
-        // the scripts' sky mode shows it (C# `Backdrop == Backdrop.Sky`).
-        if (skyMesh >= 0 && params.backdrop == mdk::Backdrop::Sky) {
-            for (int32_t i = 0; i < skyRangeCount; i++) {
-                const mdk::SkyRange& range = skyRanges[i];
-                if (range.texture < 0 || range.count <= 0) {
-                    continue;
-                }
-                mdk::MeshDraw sky;
-                sky.mesh = skyMesh;
-                sky.first_vertex = range.first;
-                sky.vertex_count = range.count;
-                sky.material.texture = range.texture;
-                sky.material.pass = mdk::Pass::DoubleSided;
-                sky.world[0] = sky.world[5] = sky.world[10] = sky.world[15] = 1.0f;
-                sky.world[12] = sceneCamera.position.x;
-                sky.world[13] = sceneCamera.position.y;
-                sky.world[14] = sceneCamera.position.z;
-                mdk_render_draw_mesh(renderer, &sky);
-            }
-        }
-
-        // The arenas the scripts say are drawn: Kurt's and the active second
-        // (C# Viewer.cs:702, LevelView.Draw(DrawnArenas)); the start arena until
-        // the runtime's first tick has named one.
-        // The arena ArenaViews::draw drew `back` this frame ("" when none): its
-        // objects are drawn `back` too (ObjectStream::back, below).
+        // 1.0.8 C1: the object stream and the effects frame are CPU-only
+        // builds (no mdk_render_* call, no linear-memory write: the uploads
+        // stay in objectDraw.draw/effectsDraw.draw after Begin, P3), so they
+        // run BEFORE C3D_FrameBegin and hide behind the previous frame's GPU
+        // work instead of adding to this frame's Begin-End span. The
+        // layered-back name comes from ArenaViews::layeredBackOf, the const
+        // half of ArenaViews::draw; draw() below returns the same name.
         std::string layeredBack;
         if (arena && frameDrawn && !strikeFrame) {
-            // The end of a level's torn triangles leave the arena's mesh first (the C#'s
-            // LevelView.DrawEnd, Viewer.cs:703): its view swaps to a dynamic mesh and
-            // rewrites it in this frame, which is the slot C3D_FrameBegin waited for
-            // (AGENTS.md P3). The flying pieces are drawn by the effects pass below.
-            if (runtime && runtime->endLevel() &&
-                !arenaViews.tear(runtime->endLevel()->arena(), runtime->endLevel()->torn())) {
-                if (!tearRefusedLogged) {
-                    tearRefusedLogged = true;
-                    mdk::log3dsPrintf("level: the torn arena's dynamic mesh was REFUSED (%s); "
-                                      "it is drawn whole, the pieces still fly",
-                                      runtime->endLevel()->arena().c_str());
-                }
-            }
-            // The comm screen's frames (arena_texture_frame, opcode 133): the
-            // C#'s LevelView.Draw(DrawnArenas, AnimatedTextures).
-            arenaViews.setAnimatedTextures(runtime ? &runtime->animatedTextures : nullptr);
-            // The camera's arena over the other drawn one (upstream e1eb36bb; the
-            // original's 0x490db4 and 0x41df35): ArenaViews::draw.
             const std::string cameraArena =
                 runtime ? runtime->cameraArena(sceneCamera.position) : std::string();
-            layeredBack = arenaViews.draw(*frameDrawn, cameraArena, sceneCamera.position,
-                                         mdk::g_gameSettings.stereoSeparation);
+            layeredBack = arenaViews.layeredBackOf(*frameDrawn, cameraArena,
+                                                   sceneCamera.position,
+                                                   mdk::g_gameSettings.stereoSeparation);
         }
-        // A sniper round camera watching its round (SniperView's insets, below)
-        // sees the scene from the round, 90 degrees wide: the scope's frustum
-        // does not cover it, so the object and effects culls (the frustum and the
-        // tiny-size ones) are off while one watches (EnhancedToggles::sniperRoundCams).
         bool roundWatching = false;
         if (runtime && playerReady && player.sniping() && enhancedToggles.sniperRoundCams) {
             for (int32_t i = 0; i < mdk::scripts::SniperRounds::kSlots; i++) {
@@ -2553,6 +2484,111 @@ mdk::LevelEnd runLevel3ds(mdk::LevelLoop3ds& loop) {
                                          &objectStream);
                 }
             }
+        }
+        if (runtime && !strikeFrame) {
+            // The effects cull (EffectsView::setCullFrustum): the object cull's
+            // centre frustum and stereo margin, so a piece or sprite behind the
+            // camera or off to the side is not built (the Linux build culls none).
+            mdk::Frustum effectsFrustum;
+            if (!roundWatching &&
+                mdk::buildStereoFrustum(sceneCamera, frameStereo.separation * 0.5f,
+                                        frameStereo.convergence, &effectsFrustum)) {
+                effectsView.setCullFrustum(&effectsFrustum, frameStereo.separation * 0.5f);
+            } else {
+                effectsView.setCullFrustum(nullptr, 0.0f);
+            }
+            // Debris this small on the top screen is not drawn (EnhancedToggles::
+            // tinyDebrisPixels, 0 = off): one decision for both eyes, at the
+            // scene camera's zoom.
+            effectsView.setTinyPieceCull(
+                roundWatching ? 0.0f : (float)enhancedToggles.tinyDebrisPixels, kTopWidth,
+                kTopHeight);
+            effectsView.build(*runtime, sceneCamera, &effectsFrame, runtime->tick_blend(pending));
+        }
+        mdk_render_set_stereo(renderer, &frameStereo);
+        mdk_render_begin_frame(renderer, &params);
+        mdk_render_set_camera(renderer, &sceneCamera);
+
+        // The enhanced look's light (LevelLight.Update): the scripts' current
+        // arena's rig, or the start arena's before the runtime exists. The Linux
+        // build rebuilds it every frame; here it is rebuilt only when the arena
+        // CHANGES, because enhancedLighting walks the sky panorama and every
+        // triangle of the arena -- level-load work, not frame work, on an ARM11.
+        // The rig carries the haze's colour and density (SPEC.md 7.9).
+        {
+            const mdk::formats::Arena* lightArena = arena;
+            if (runtime) {
+                if (const mdk::formats::Arena* current =
+                        level.arenaNamed(runtime->currentArena())) {
+                    lightArena = current;
+                }
+            }
+            if (lightArena && lightArena != litArena) {
+                litArena = lightArena;
+                const mdk::Lighting rig = mdk::cachedLighting(lightCache, level, lightArena);
+                mdk_render_set_lighting(renderer, &rig);
+                mdk::log3dsPrintf("light: arena %s haze rgb=(%.3f,%.3f,%.3f) density=%.5f",
+                                  lightArena->name().c_str(), rig.haze_colour.r,
+                                  rig.haze_colour.g, rig.haze_colour.b, rig.haze_density);
+            }
+        }
+
+        // The sky first (see SkyRange): centred on the camera, DoubleSided -- only when
+        // the scripts' sky mode shows it (C# `Backdrop == Backdrop.Sky`).
+        if (skyMesh >= 0 && params.backdrop == mdk::Backdrop::Sky) {
+            for (int32_t i = 0; i < skyRangeCount; i++) {
+                const mdk::SkyRange& range = skyRanges[i];
+                if (range.texture < 0 || range.count <= 0) {
+                    continue;
+                }
+                mdk::MeshDraw sky;
+                sky.mesh = skyMesh;
+                sky.first_vertex = range.first;
+                sky.vertex_count = range.count;
+                sky.material.texture = range.texture;
+                sky.material.pass = mdk::Pass::DoubleSided;
+                sky.world[0] = sky.world[5] = sky.world[10] = sky.world[15] = 1.0f;
+                sky.world[12] = sceneCamera.position.x;
+                sky.world[13] = sceneCamera.position.y;
+                sky.world[14] = sceneCamera.position.z;
+                mdk_render_draw_mesh(renderer, &sky);
+            }
+        }
+
+        // The arenas the scripts say are drawn: Kurt's and the active second
+        // (C# Viewer.cs:702, LevelView.Draw(DrawnArenas)); the start arena until
+        // the runtime's first tick has named one.
+        // The arena ArenaViews::draw drew `back` this frame ("" when none): its
+        // objects are drawn `back` too (ObjectStream::back, below).
+        if (arena && frameDrawn && !strikeFrame) {
+            // The end of a level's torn triangles leave the arena's mesh first (the C#'s
+            // LevelView.DrawEnd, Viewer.cs:703): its view swaps to a dynamic mesh and
+            // rewrites it in this frame, which is the slot C3D_FrameBegin waited for
+            // (AGENTS.md P3). The flying pieces are drawn by the effects pass below.
+            if (runtime && runtime->endLevel() &&
+                !arenaViews.tear(runtime->endLevel()->arena(), runtime->endLevel()->torn())) {
+                if (!tearRefusedLogged) {
+                    tearRefusedLogged = true;
+                    mdk::log3dsPrintf("level: the torn arena's dynamic mesh was REFUSED (%s); "
+                                      "it is drawn whole, the pieces still fly",
+                                      runtime->endLevel()->arena().c_str());
+                }
+            }
+            // The comm screen's frames (arena_texture_frame, opcode 133): the
+            // C#'s LevelView.Draw(DrawnArenas, AnimatedTextures).
+            arenaViews.setAnimatedTextures(runtime ? &runtime->animatedTextures : nullptr);
+            // The camera's arena over the other drawn one (upstream e1eb36bb; the
+            // original's 0x490db4 and 0x41df35): ArenaViews::draw.
+            const std::string cameraArena =
+                runtime ? runtime->cameraArena(sceneCamera.position) : std::string();
+            layeredBack = arenaViews.draw(*frameDrawn, cameraArena, sceneCamera.position,
+                                         mdk::g_gameSettings.stereoSeparation);
+        }
+        // A sniper round camera watching its round (SniperView's insets, below)
+        // sees the scene from the round, 90 degrees wide: the scope's frustum
+        // does not cover it, so the object and effects culls (the frustum and the
+        // tiny-size ones) are off while one watches (EnhancedToggles::sniperRoundCams).
+        if (runtime) {
             objectDraw.draw(renderer, &surfaces, objectStream);
             // The frame's own cost, kept for the log line below. The peak over a
             // run is what a level costs the stream mesh; one frame's count is not.
@@ -2636,24 +2672,6 @@ mdk::LevelEnd runLevel3ds(mdk::LevelLoop3ds& loop) {
             // after the objects, before Kurt (Viewer.cs:707).
             // A refusal is reported like the object pass's, edge-triggered
             // and re-armed, but on this pass's own latch.
-            // The effects cull (EffectsView::setCullFrustum): the object cull's
-            // centre frustum and stereo margin, so a piece or sprite behind the
-            // camera or off to the side is not built (the Linux build culls none).
-            mdk::Frustum effectsFrustum;
-            if (!roundWatching &&
-                mdk::buildStereoFrustum(sceneCamera, frameStereo.separation * 0.5f,
-                                        frameStereo.convergence, &effectsFrustum)) {
-                effectsView.setCullFrustum(&effectsFrustum, frameStereo.separation * 0.5f);
-            } else {
-                effectsView.setCullFrustum(nullptr, 0.0f);
-            }
-            // Debris this small on the top screen is not drawn (EnhancedToggles::
-            // tinyDebrisPixels, 0 = off): one decision for both eyes, at the
-            // scene camera's zoom.
-            effectsView.setTinyPieceCull(
-                roundWatching ? 0.0f : (float)enhancedToggles.tinyDebrisPixels, kTopWidth,
-                kTopHeight);
-            effectsView.build(*runtime, sceneCamera, &effectsFrame, runtime->tick_blend(pending));
             effectsDraw.draw(renderer, &surfaces, effectsFrame);
             if (effectsDraw.allocationFailed()) {
                 if (!effectsFailureLogged) {

@@ -533,6 +533,38 @@ void ArenaViews::pumpSurfaces(int32_t budget) {
     }
 }
 
+std::string ArenaViews::layeredBackOf(const std::vector<std::string>& drawn,
+                                      const std::string& cameraArena, const Vec3& eye,
+                                      float eyeMargin) const {
+    // The const half of draw(): same cover/back choice, same layered test.
+    const Entry* cover = nullptr;
+    const Entry* back = nullptr;
+    if (drawn.size() == 2 && drawn[0] != drawn[1]) {
+        for (size_t i = 0; i < views_.size(); i++) {
+            if (views_[i].name != drawn[0] && views_[i].name != drawn[1]) {
+                continue;
+            }
+            if (views_[i].name == cameraArena) {
+                cover = &views_[i];
+            } else {
+                back = &views_[i];
+            }
+        }
+    }
+    if (!cover || !back || !cover->hasBox) {
+        return std::string();
+    }
+    const float margin = eyeMargin > kLayerEyeMargin ? eyeMargin : kLayerEyeMargin;
+    Vec3 reachMin{};
+    Vec3 reachMax{};
+    Vec3 backMin{};
+    Vec3 backMax{};
+    boxWithEye(cover->boxMin, cover->boxMax, eye, margin, &reachMin, &reachMax);
+    return back->view->batchesCutting(reachMin, reachMax, &backMin, &backMax)
+               ? back->name
+               : std::string();
+}
+
 std::string ArenaViews::draw(const std::vector<std::string>& drawn,
                              const std::string& cameraArena, const Vec3& eye, float eyeMargin) {
     // THE CAMERA'S ARENA OVER THE OTHER ONE (see the header). With two arenas

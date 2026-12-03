@@ -138,6 +138,14 @@ public:
     std::string draw(const std::vector<std::string>& drawn, const std::string& cameraArena,
                      const Vec3& eye, float eyeMargin);
 
+    // The name draw() would return, without queueing anything: the other
+    // arena drawn `back`, or "" (1.0.8 C1: the frontend asks before
+    // C3D_FrameBegin so the object stream can be built first; draw() below
+    // recomputes the same answer when it queues the arenas).
+    std::string layeredBackOf(const std::vector<std::string>& drawn,
+                              const std::string& cameraArena, const Vec3& eye,
+                              float eyeMargin) const;
+
     // The scripts' texture frames (ScriptRuntime::animatedTextures, opcode 133) the
     // next draw() uses; null draws every animated texture at frame 0. Borrowed: the
     // frontend sets it each frame before draw(), so a runtime replaced at a level
