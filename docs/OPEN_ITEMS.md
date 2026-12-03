@@ -30,9 +30,9 @@ After the HD table and the draw queue's back buckets stopped pinning (docs/WORK_
 The gate's `cpp=` baseline had not been re-recorded when the owner's run/walk badge landed (28b8811d/f2f38ed9, 2026-11-29): the 140 changed pixels are the badge (docs/DIVERGENCES.md D11). An earlier "pass" was a silent skip (a worktree without `build-linux/` or `MDK/`). Re-recorded 2026-12-02 with the oracle pinned to upstream's sky fix 5f9ea5f2 -- `capture_oracle.sh` had defaulted to C# 1.1.1 since the C# left the tree (36d20d28), which measured a 2.6% gap that was the old sky, not the C++.
 - Still open: the gate depends on where `MDK_DATA_DIR` sits (the badge's icons are found at `<data>/../assets/run_icons/`); every capture logs Vulkan validation errors (a null `imageView` in descriptor binding 1, VUID-02997/08114) -- deterministic and older than this, but undefined behaviour on a non-lavapipe driver; and `capture_oracle.sh`'s private-namespace Xvfb fails ("server already running") and renders on the shared `:99` while saying otherwise.
 
-## `arm_compile_check.sh` fails: 40 of 287 mutants do not compile (found 2026-12-02)
+## CLOSED 2026-12-02: `arm_compile_check.sh` -- 40 of 287 mutants did not compile
 
-`tests/scripts/arm_compile_check.sh` (not part of `make -C tests/scripts test`) reports 40 mutants that do not build -- 36 of `c3d_frame_test.sh`'s and 4 of `main_3ds_flow_test.sh`'s (arms 00, 15, 16, 18: undeclared names such as `roundWatching`, `layeredBack`, `runtime`, `elapsed`, `chainTexels`) -- identically before and after the main_3ds.cpp split. Those arms still turn their checks red, but a mutant that cannot compile proves less than it says (review-14 F3). Next: bring each arm's mutation up to the current names, and decide whether the check belongs in `make test`.
+36 of `c3d_frame_test.sh`'s mutants and 4 of `main_3ds_flow_test.sh`'s (arms 00, 15, 16, 18) named identifiers the code no longer had (`pixel`/`out` in expandIndexRows, the fillers' `mipLevels`, `roundWatching`/`layeredBack`, the batch-137 `setSolid` list, ...). Every mutation was re-anchored to the current code (branch `fix/arm-compile-check`, docs/WORK_LEDGER.md): 287/287 compile, and every arm still turns the check it names red. Still open: whether the check belongs in `make test` (it needs devkitARM and the generated shader header).
 
 ## Testability and the oracle harness
 

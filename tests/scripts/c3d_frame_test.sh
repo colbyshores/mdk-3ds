@@ -3471,7 +3471,7 @@ ARMS = [
      "no-mid-frame-flush"),
     ("canvas-quad-draws-a-record-directly",
      lambda s: arm_canvas_quad_emits(
-         s, "mdk::MeshDraw rec;\n    drawRecorded(asC3d(@), &rec);"),
+         s, "PreparedDraw rec;\n    drawRecorded(asC3d(@), &rec);"),
      "no-mid-frame-flush"),
     ("diagnostic-guarded-to-one-eye",
      lambda s: arm_guard_loop_statement(s, "drawDiagnostic"),
@@ -3875,10 +3875,10 @@ ARMS = [
     ("the refused-mesh latch is cleared every frame by a helper that takes it by "
      "reference (review-18 F1)",
      lambda s: s.replace(
-         " void mdk_render_begin_frame(MdkRenderer rr, const MdkFrameParams* params) {",
+         "void mdk_render_begin_frame(MdkRenderer rr, const MdkFrameParams* params) {",
          "// review-18 F1 mutant: the reset moved into a helper.\n"
          "static void clearMeshRefusal(bool& latch) { latch = false; }\n\n"
-         " void mdk_render_begin_frame(MdkRenderer rr, const MdkFrameParams* params) {",
+         "void mdk_render_begin_frame(MdkRenderer rr, const MdkFrameParams* params) {",
          1).replace(
          "    if (r->inFrame) return;   // a begin without an end is a bug, not a re-entry",
          "    if (r->inFrame) return;   // a begin without an end is a bug, not a re-entry\n"
@@ -4018,12 +4018,23 @@ ARMS = [
     # Review-7 F5: a write through a CAST was invisible to the batch-121 bypass
     # detector, which looked only for `name[i] = ...`. The alpha check kept printing
     # `255u` (it reads the argument) while memory held the palette's own alpha.
+    # (Re-anchored 2026-12-02, for this arm and every arm below that appends a write
+    # after the index expansion's helper call: since 2026-11-21 expandIndexRows hands
+    # `pixels + slot * 4u` to the helper and declares no `pixel` or `out`, so those
+    # mutants named identifiers that do not exist -- arm_compile_check.sh measured 18
+    # of them not compiling. Each now declares the texel pointer the pre-batch file
+    # had, `uint8_t* pixel = pixels + slot * 4u;`, right before its write, and the
+    # row-offset spellings `out[(size_t)x * 4 ...]` became the texel-offset
+    # subscript `pixels[slot * 4u ...]`. The write each arm makes is unchanged. The
+    # third fillers below take the chain's `mipLevels` and size their buffer by it,
+    # because the call site they are wired into passes it.)
     ("index-expansion-restores-the-palette-alpha-through-a-cast (review-7 F5)",
      lambda s: s.replace(
          "                                  paletteRgba[index * 4 + 1], "
          "paletteRgba[index * 4 + 2], 255u);",
          "                                  paletteRgba[index * 4 + 1], "
          "paletteRgba[index * 4 + 2], 255u);\n"
+         "            uint8_t* pixel = pixels + slot * 4u;\n"
          "            ((uint8_t*)pixel)[3] = paletteRgba[index * 4 + 3];", 1),
      "index-texels-are-rotated-for-the-pica"),
     # Review-7 F1, first clause: a THIRD texel filler, written instead of the pinned
@@ -4036,8 +4047,9 @@ ARMS = [
          "// WHAT IS LEFT, when a texture does not fit.",
          "static uint8_t* expandIndicesFast(const uint8_t* indices, int32_t width,\n"
          "                                  int32_t height, const uint8_t* paletteRgba,\n"
-         "                                  int32_t paddedWidth, int32_t paddedHeight) {\n"
-         "    const size_t texels = (size_t)paddedWidth * (size_t)paddedHeight;\n"
+         "                                  int32_t paddedWidth, int32_t paddedHeight,\n"
+         "                                  int32_t mipLevels) {\n"
+         "    const size_t texels = mdk::pica::mipChainTexels(paddedWidth, paddedHeight, mipLevels);\n"
          "    uint8_t* pixels = static_cast<uint8_t*>(malloc(texels * 4));\n"
          "    if (!pixels) {\n        return nullptr;\n    }\n"
          "    memset(pixels, 0, texels * 4);\n"
@@ -4086,6 +4098,7 @@ ARMS = [
          "paletteRgba[index * 4 + 2], 255u);",
          "                                  paletteRgba[index * 4 + 1], "
          "paletteRgba[index * 4 + 2], 255u);\n"
+         "            uint8_t* pixel = pixels + slot * 4u;\n"
          "            pixel[3] =\n"
          "                paletteRgba[index * 4 + 3];", 1),
      "index-texels-are-rotated-for-the-pica"),
@@ -4095,6 +4108,7 @@ ARMS = [
          "paletteRgba[index * 4 + 2], 255u);",
          "                                  paletteRgba[index * 4 + 1], "
          "paletteRgba[index * 4 + 2], 255u);\n"
+         "            uint8_t* pixel = pixels + slot * 4u;\n"
          "            ((uint8_t*)pixel)[3] =\n"
          "                paletteRgba[index * 4 + 3];", 1),
      "index-texels-are-rotated-for-the-pica"),
@@ -4104,6 +4118,7 @@ ARMS = [
          "paletteRgba[index * 4 + 2], 255u);",
          "                                  paletteRgba[index * 4 + 1], "
          "paletteRgba[index * 4 + 2], 255u);\n"
+         "            uint8_t* pixel = pixels + slot * 4u;\n"
          "            *pixel =\n"
          "                paletteRgba[index * 4 + 3];", 1),
      "index-texels-are-rotated-for-the-pica"),
@@ -4118,8 +4133,9 @@ ARMS = [
          "// WHAT IS LEFT, when a texture does not fit.",
          "static uint8_t* expandIndicesSwapped(const uint8_t* indices, int32_t width,\n"
          "                                     int32_t height, const uint8_t* paletteRgba,\n"
-         "                                     int32_t paddedWidth, int32_t paddedHeight) {\n"
-         "    const size_t texels = (size_t)paddedWidth * (size_t)paddedHeight;\n"
+         "                                     int32_t paddedWidth, int32_t paddedHeight,\n"
+         "                                     int32_t mipLevels) {\n"
+         "    const size_t texels = mdk::pica::mipChainTexels(paddedWidth, paddedHeight, mipLevels);\n"
          "    uint8_t* pixels = static_cast<uint8_t*>(malloc(texels * 4));\n"
          "    if (!pixels) {\n        return nullptr;\n    }\n"
          "    memset(pixels, 0, texels * 4);\n"
@@ -4143,8 +4159,9 @@ ARMS = [
          "// WHAT IS LEFT, when a texture does not fit.",
          "static uint8_t* expandIndicesClear(const uint8_t* indices, int32_t width,\n"
          "                                   int32_t height, const uint8_t* paletteRgba,\n"
-         "                                   int32_t paddedWidth, int32_t paddedHeight) {\n"
-         "    const size_t texels = (size_t)paddedWidth * (size_t)paddedHeight;\n"
+         "                                   int32_t paddedWidth, int32_t paddedHeight,\n"
+         "                                   int32_t mipLevels) {\n"
+         "    const size_t texels = mdk::pica::mipChainTexels(paddedWidth, paddedHeight, mipLevels);\n"
          "    uint8_t* pixels = static_cast<uint8_t*>(malloc(texels * 4));\n"
          "    if (!pixels) {\n        return nullptr;\n    }\n"
          "    memset(pixels, 0, texels * 4);\n"
@@ -4175,8 +4192,9 @@ ARMS = [
          "// WHAT IS LEFT, when a texture does not fit.",
          "static uint8_t* expandIndicesBraced(const uint8_t* indices, int32_t width,\n"
          "                                    int32_t height, const uint8_t* paletteRgba,\n"
-         "                                    int32_t paddedWidth, int32_t paddedHeight) {\n"
-         "    const size_t texels = (size_t)paddedWidth * (size_t)paddedHeight;\n"
+         "                                    int32_t paddedWidth, int32_t paddedHeight,\n"
+         "                                    int32_t mipLevels) {\n"
+         "    const size_t texels = mdk::pica::mipChainTexels(paddedWidth, paddedHeight, mipLevels);\n"
          "    uint8_t* pixels = static_cast<uint8_t*>(malloc(texels * 4));\n"
          "    if (!pixels) {\n        return nullptr;\n    }\n"
          "    memset(pixels, 0, texels * 4);\n"
@@ -4210,6 +4228,7 @@ ARMS = [
          "paletteRgba[index * 4 + 2], 255u);",
          "                                  paletteRgba[index * 4 + 1], "
          "paletteRgba[index * 4 + 2], 255u);\n"
+         "            uint8_t* pixel = pixels + slot * 4u;\n"
          "            if (index != 0)\n"
          "                *(pixel + 3) =\n"
          "                    paletteRgba[index * 4 + 3];", 1),
@@ -4220,8 +4239,9 @@ ARMS = [
          "paletteRgba[index * 4 + 2], 255u);",
          "                                  paletteRgba[index * 4 + 1], "
          "paletteRgba[index * 4 + 2], 255u);\n"
+         "            uint8_t* pixel = pixels + slot * 4u;\n"
          "            if (index == 255)\n"
-         "                pixel = out;\n"
+         "                pixel = pixels;\n"
          "            else\n"
          "                *(pixel + 3) = paletteRgba[index * 4 + 3];", 1),
      "index-texels-are-rotated-for-the-pica"),
@@ -4231,6 +4251,7 @@ ARMS = [
          "paletteRgba[index * 4 + 2], 255u);",
          "                                  paletteRgba[index * 4 + 1], "
          "paletteRgba[index * 4 + 2], 255u);\n"
+         "            uint8_t* pixel = pixels + slot * 4u;\n"
          "            for (int32_t q = 3; q < 4; q++)\n"
          "                *(pixel + q) = paletteRgba[index * 4 + q];", 1),
      "index-texels-are-rotated-for-the-pica"),
@@ -4244,8 +4265,9 @@ ARMS = [
          "// WHAT IS LEFT, when a texture does not fit.",
          "static uint8_t* expandIndicesAliased(const uint8_t* indices, int32_t width,\n"
          "                                     int32_t height, const uint8_t* paletteRgba,\n"
-         "                                     int32_t paddedWidth, int32_t paddedHeight) {\n"
-         "    const size_t texels = (size_t)paddedWidth * (size_t)paddedHeight;\n"
+         "                                     int32_t paddedWidth, int32_t paddedHeight,\n"
+         "                                     int32_t mipLevels) {\n"
+         "    const size_t texels = mdk::pica::mipChainTexels(paddedWidth, paddedHeight, mipLevels);\n"
          "    uint8_t* pixels = static_cast<uint8_t*>(malloc(texels * 4));\n"
          "    if (!pixels) {\n        return nullptr;\n    }\n"
          "    memset(pixels, 0, texels * 4);\n"
@@ -4274,8 +4296,9 @@ ARMS = [
          "// WHAT IS LEFT, when a texture does not fit.",
          "static uint8_t* expandRgbaOpaque(const uint8_t* source, int32_t width,\n"
          "                                 int32_t height, int32_t paddedWidth,\n"
-         "                                 int32_t paddedHeight) {\n"
-         "    const size_t texels = (size_t)paddedWidth * (size_t)paddedHeight;\n"
+         "                                 int32_t paddedHeight,\n"
+         "                                 int32_t mipLevels) {\n"
+         "    const size_t texels = mdk::pica::mipChainTexels(paddedWidth, paddedHeight, mipLevels);\n"
          "    uint8_t* pixels = static_cast<uint8_t*>(malloc(texels * 4));\n"
          "    if (!pixels) {\n        return nullptr;\n    }\n"
          "    memset(pixels, 0, texels * 4);\n"
@@ -4310,8 +4333,9 @@ ARMS = [
          "}\n\n"
          "static uint8_t* expandIndicesLocal(const uint8_t* indices, int32_t width,\n"
          "                                   int32_t height, const uint8_t* paletteRgba,\n"
-         "                                   int32_t paddedWidth, int32_t paddedHeight) {\n"
-         "    const size_t texels = (size_t)paddedWidth * (size_t)paddedHeight;\n"
+         "                                   int32_t paddedWidth, int32_t paddedHeight,\n"
+         "                                   int32_t mipLevels) {\n"
+         "    const size_t texels = mdk::pica::mipChainTexels(paddedWidth, paddedHeight, mipLevels);\n"
          "    uint8_t* pixels = static_cast<uint8_t*>(malloc(texels * 4));\n"
          "    if (!pixels) {\n        return nullptr;\n    }\n"
          "    memset(pixels, 0, texels * 4);\n"
@@ -4340,8 +4364,9 @@ ARMS = [
          "// WHAT IS LEFT, when a texture does not fit.",
          "static uint8_t* expandIndicesParam(const uint8_t* indices, int32_t width,\n"
          "                                   int32_t height, const uint8_t* colours,\n"
-         "                                   int32_t paddedWidth, int32_t paddedHeight) {\n"
-         "    const size_t texels = (size_t)paddedWidth * (size_t)paddedHeight;\n"
+         "                                   int32_t paddedWidth, int32_t paddedHeight,\n"
+         "                                   int32_t mipLevels) {\n"
+         "    const size_t texels = mdk::pica::mipChainTexels(paddedWidth, paddedHeight, mipLevels);\n"
          "    uint8_t* pixels = static_cast<uint8_t*>(malloc(texels * 4));\n"
          "    if (!pixels) {\n        return nullptr;\n    }\n"
          "    memset(pixels, 0, texels * 4);\n"
@@ -4371,8 +4396,9 @@ ARMS = [
          "// WHAT IS LEFT, when a texture does not fit.",
          "static uint8_t* expandIndicesHoist(const uint8_t* indices, int32_t width,\n"
          "                                   int32_t height, const uint8_t* colours,\n"
-         "                                   int32_t paddedWidth, int32_t paddedHeight) {\n"
-         "    const size_t texels = (size_t)paddedWidth * (size_t)paddedHeight;\n"
+         "                                   int32_t paddedWidth, int32_t paddedHeight,\n"
+         "                                   int32_t mipLevels) {\n"
+         "    const size_t texels = mdk::pica::mipChainTexels(paddedWidth, paddedHeight, mipLevels);\n"
          "    uint8_t* pixels = static_cast<uint8_t*>(malloc(texels * 4));\n"
          "    if (!pixels) {\n        return nullptr;\n    }\n"
          "    memset(pixels, 0, texels * 4);\n"
@@ -4403,6 +4429,7 @@ ARMS = [
          "paletteRgba[index * 4 + 2], 255u);",
          "                                  paletteRgba[index * 4 + 1], "
          "paletteRgba[index * 4 + 2], 255u);\n"
+         "            uint8_t* pixel = pixels + slot * 4u;\n"
          "            memset(pixel + 3, 0xFF, 1);", 1),
      "index-texels-are-rotated-for-the-pica"),
     # Review-11 F1: batch 125 adjudicated the memset DESTINATION by whether its text
@@ -4418,6 +4445,7 @@ ARMS = [
          "paletteRgba[index * 4 + 2], 255u);",
          "                                  paletteRgba[index * 4 + 1], "
          "paletteRgba[index * 4 + 2], 255u);\n"
+         "            uint8_t* pixel = pixels + slot * 4u;\n"
          "            memset(&pixel[3], 0, 1);", 1),
      "index-texels-are-rotated-for-the-pica"),
     ("a zero memset aimed at a SUBSCRIPTED row offset erases a whole texel after a "
@@ -4427,7 +4455,7 @@ ARMS = [
          "paletteRgba[index * 4 + 2], 255u);",
          "                                  paletteRgba[index * 4 + 1], "
          "paletteRgba[index * 4 + 2], 255u);\n"
-         "            memset(&out[(size_t)x * 4], 0, 4);", 1),
+         "            memset(&pixels[slot * 4u], 0, 4);", 1),
      "index-texels-are-rotated-for-the-pica"),
     ("a zero memset of a whole texel hides it after a correct helper call (review-11 "
      "F1: the destination is a bare name, so `+` could not see it)",
@@ -4436,6 +4464,7 @@ ARMS = [
          "paletteRgba[index * 4 + 2], 255u);",
          "                                  paletteRgba[index * 4 + 1], "
          "paletteRgba[index * 4 + 2], 255u);\n"
+         "            uint8_t* pixel = pixels + slot * 4u;\n"
          "            memset(pixel, 0, 4);", 1),
      "index-texels-are-rotated-for-the-pica"),
     # Review-11 F3: the intrinsic list was a SPELLING list. `\bmemset` cannot match
@@ -4449,6 +4478,7 @@ ARMS = [
          "paletteRgba[index * 4 + 2], 255u);",
          "                                  paletteRgba[index * 4 + 1], "
          "paletteRgba[index * 4 + 2], 255u);\n"
+         "            uint8_t* pixel = pixels + slot * 4u;\n"
          "            __builtin_memset(pixel + 3, 0xFF, 1);", 1),
      "index-texels-are-rotated-for-the-pica"),
     ("std::fill re-pins the alpha after a correct helper call (review-11 F3: the C++ "
@@ -4459,6 +4489,7 @@ ARMS = [
          "paletteRgba[index * 4 + 2], 255u);",
          "                                  paletteRgba[index * 4 + 1], "
          "paletteRgba[index * 4 + 2], 255u);\n"
+         "            uint8_t* pixel = pixels + slot * 4u;\n"
          "            std::fill(pixel, pixel + 4, 0xFFu);", 1),
      "index-texels-are-rotated-for-the-pica"),
     ("std::copy copies the palette's own order into the texel after a correct helper "
@@ -4469,6 +4500,7 @@ ARMS = [
          "paletteRgba[index * 4 + 2], 255u);",
          "                                  paletteRgba[index * 4 + 1], "
          "paletteRgba[index * 4 + 2], 255u);\n"
+         "            uint8_t* pixel = pixels + slot * 4u;\n"
          "            std::copy(&paletteRgba[index * 4], &paletteRgba[index * 4] + 4, pixel);", 1),
      "index-texels-are-rotated-for-the-pica"),
     # Review-11 F4: the batch-125 tail `(?<![=!<>])=(?!=)` refused an `=` preceded by
@@ -4482,6 +4514,7 @@ ARMS = [
          "paletteRgba[index * 4 + 2], 255u);",
          "                                  paletteRgba[index * 4 + 1], "
          "paletteRgba[index * 4 + 2], 255u);\n"
+         "            uint8_t* pixel = pixels + slot * 4u;\n"
          "            *(pixel + 3) >>= 1;", 1),
      "index-texels-are-rotated-for-the-pica"),
     # Review-12 F1: batch 126 pinned the padding fill's DESTINATION and LENGTH and never
@@ -4551,7 +4584,7 @@ ARMS = [
          "paletteRgba[index * 4 + 2], 255u);",
          "                                  paletteRgba[index * 4 + 1], "
          "paletteRgba[index * 4 + 2], 255u);\n"
-         "            out[(size_t)x * 4 + 3] >>= 1;", 1),
+         "            pixels[slot * 4u + 3] >>= 1;", 1),
      "index-texels-are-rotated-for-the-pica"),
     ("a shift-assign through a CAST subscript halves a texel alpha (review-12 F3: the "
      "batch-122 spelling of the same write)",
@@ -4560,6 +4593,7 @@ ARMS = [
          "paletteRgba[index * 4 + 2], 255u);",
          "                                  paletteRgba[index * 4 + 1], "
          "paletteRgba[index * 4 + 2], 255u);\n"
+         "            uint8_t* pixel = pixels + slot * 4u;\n"
          "            ((uint8_t*)pixel)[3] >>= 1;", 1),
      "index-texels-are-rotated-for-the-pica"),
     # Review-12 F6: the algorithms required a literal `std::`, so the operation was
@@ -4575,6 +4609,7 @@ ARMS = [
          "paletteRgba[index * 4 + 2], 255u);",
          "                                  paletteRgba[index * 4 + 1], "
          "paletteRgba[index * 4 + 2], 255u);\n"
+         "            uint8_t* pixel = pixels + slot * 4u;\n"
          "            fill(pixel, pixel + 4, 0xFFu);", 1),
      "index-texels-are-rotated-for-the-pica"),
     # Review-13 F1: batch 126 pinned the padding fill's destination and length, batch 127
@@ -4821,11 +4856,11 @@ PROBES = [
                          "                           ? expandIndices(texture.source.data(), "
                          "texture.realWidth, texture.realHeight,\n"
                          "                             texture.palette.data(), "
-                         "texture.paddedWidth, texture.paddedHeight)\n"
+                         "texture.paddedWidth, texture.paddedHeight, levels)\n"
                          "                           : expandRgba(texture.source.data(), "
                          "texture.realWidth, texture.realHeight,\n"
                          "                                texture.paddedWidth, "
-                         "texture.paddedHeight),\n"
+                         "texture.paddedHeight, levels),\n"
                          "                       GPU_TEXFACE_2D, 0);", 1)),
     # The other half of the same rule: a third expansion that rotates through the
     # helper and is wired into the sink is a shape the port may write -- an RGBA4 or a
@@ -4837,8 +4872,9 @@ PROBES = [
          "// WHAT IS LEFT, when a texture does not fit.",
          "static uint8_t* expandIndicesFast(const uint8_t* indices, int32_t width,\n"
          "                                  int32_t height, const uint8_t* paletteRgba,\n"
-         "                                  int32_t paddedWidth, int32_t paddedHeight) {\n"
-         "    const size_t texels = (size_t)paddedWidth * (size_t)paddedHeight;\n"
+         "                                  int32_t paddedWidth, int32_t paddedHeight,\n"
+         "                                  int32_t mipLevels) {\n"
+         "    const size_t texels = mdk::pica::mipChainTexels(paddedWidth, paddedHeight, mipLevels);\n"
          "    uint8_t* pixels = static_cast<uint8_t*>(malloc(texels * 4));\n"
          "    if (!pixels) {\n        return nullptr;\n    }\n"
          "    memset(pixels, 0, texels * 4);\n"
@@ -4884,9 +4920,12 @@ PROBES = [
     # Review-8 F5's two widened refusals, pinned as shapes the port may write.
     ("the helper is reached through a using-declaration rather than qualified at every "
      "call site (review-8 F5: the qualification is not the invariant, the helper is)",
-     lambda s: s.replace("static uint8_t* expandIndices(const uint8_t* indices,",
-                         "using mdk::pica::texelBytes;\n\n"
-                         "static uint8_t* expandIndices(const uint8_t* indices,", 1)
+     # (Re-anchored 2026-12-02: the helper is called before expandIndices now --
+     # expandIndexRows and the shadow ramps -- so the declaration goes after the
+     # includes, ahead of every call it unqualifies.)
+     lambda s: s.replace("#include \"platform/async_file_reader.h\"\n",
+                         "#include \"platform/async_file_reader.h\"\n"
+                         "using mdk::pica::texelBytes;\n", 1)
               .replace("mdk::pica::texelBytes(", "texelBytes(")),
     ("the expanded buffer is kept on the texture record and the sink reads it there "
      "(review-8 F5: a member assigned from a helper writer is the same data flow)",
@@ -4936,8 +4975,9 @@ PROBES = [
          "// WHAT IS LEFT, when a texture does not fit.",
          "static uint8_t* expandIndicesAliased(const uint8_t* indices, int32_t width,\n"
          "                                     int32_t height, const uint8_t* paletteRgba,\n"
-         "                                     int32_t paddedWidth, int32_t paddedHeight) {\n"
-         "    const size_t texels = (size_t)paddedWidth * (size_t)paddedHeight;\n"
+         "                                     int32_t paddedWidth, int32_t paddedHeight,\n"
+         "                                     int32_t mipLevels) {\n"
+         "    const size_t texels = mdk::pica::mipChainTexels(paddedWidth, paddedHeight, mipLevels);\n"
          "    uint8_t* pixels = static_cast<uint8_t*>(malloc(texels * 4));\n"
          "    if (!pixels) {\n        return nullptr;\n    }\n"
          "    memset(pixels, 0, texels * 4);\n"
@@ -4988,8 +5028,9 @@ PROBES = [
          "// WHAT IS LEFT, when a texture does not fit.",
          "static uint8_t* expandIndicesParam(const uint8_t* indices, int32_t width,\n"
          "                                   int32_t height, const uint8_t* colours,\n"
-         "                                   int32_t paddedWidth, int32_t paddedHeight) {\n"
-         "    const size_t texels = (size_t)paddedWidth * (size_t)paddedHeight;\n"
+         "                                   int32_t paddedWidth, int32_t paddedHeight,\n"
+         "                                   int32_t mipLevels) {\n"
+         "    const size_t texels = mdk::pica::mipChainTexels(paddedWidth, paddedHeight, mipLevels);\n"
          "    uint8_t* pixels = static_cast<uint8_t*>(malloc(texels * 4));\n"
          "    if (!pixels) {\n        return nullptr;\n    }\n"
          "    memset(pixels, 0, texels * 4);\n"
@@ -5013,13 +5054,15 @@ PROBES = [
     # guard — review-16 R2's failure class, red before the fix and green after it.
     ("a filler guards with reads through a pointer using !=, <= and >= (review-10 F2: "
      "a comparison is not an assignment)",
+     # (Re-anchored 2026-12-02: the first `texelBytes(pixels + slot * 4u,` is
+     # expandIndexRows' now, which has no `row`; the anchor names the RGBA call.)
      lambda s: s.replace(
-         "            mdk::pica::texelBytes(pixels + slot * 4u,",
+         "            mdk::pica::texelBytes(pixels + slot * 4u, row[(size_t)x * 4 + 0],",
          "            const uint8_t* s = row + (size_t)x * 4;\n"
          "            if (*s != 0) { continue; }\n"
          "            if (*s <= 0) { }\n"
          "            if (*s >= 1) { }\n"
-         "            mdk::pica::texelBytes(pixels + slot * 4u,", 1)),
+         "            mdk::pica::texelBytes(pixels + slot * 4u, row[(size_t)x * 4 + 0],", 1)),
     # Review-10 F3's green half: the zero-fill padding write stays legal whatever the
     # literal's spelling, because an all-zero texel is transparent under ANY byte
     # order — the exemption is the VALUE, not one way of writing it.
@@ -5113,7 +5156,11 @@ PROBES = [
     # and the pack reached unqualified through a using-declaration, are the same
     # program, and a gate that reddened either would be routed around (review-16 R2).
     ("the 16-bit pack's texel count is hoisted into a named local",
+     # (Re-anchored 2026-12-02: the pack became the braceless body of
+     # `if (!prepacked)`, so the hoisted local goes ABOVE the `if` -- below it, the
+     # `if` governed the declaration and the pack named an out-of-scope local.)
      lambda s: s.replace(
+         "    if (!prepacked)\n"
          "    mdk::pica::packTexels16(pixels,\n"
          "                            mdk::pica::mipChainTexels(texture.paddedWidth, "
          "texture.paddedHeight,\n"
@@ -5121,6 +5168,7 @@ PROBES = [
          "                            format);\n",
          "    const size_t chainTexels =\n"
          "        mdk::pica::mipChainTexels(texture.paddedWidth, texture.paddedHeight, levels);\n"
+         "    if (!prepacked)\n"
          "    mdk::pica::packTexels16(pixels, chainTexels, format);\n", 1)),
     ("the 16-bit pack is reached unqualified through a using-declaration",
      lambda s: s.replace("static bool makeTexture(RendererC3D* renderer, C3dTexture& texture, "
