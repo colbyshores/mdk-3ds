@@ -4,6 +4,10 @@ Extracted from `docs/CONTINUATION.md` on 2026-10-29 so that file stays at
 "current state + priority order". Nothing here is new policy; each item records a
 measured or cited reason, and the batch that closes one should delete its entry.
 
+## 1.0.8: frame-time work and the level loop's redesign (planned 2026-12-02)
+
+The plan, the queued branches (`perf/108-*`, `refactor/108-level-loop`), the A/B method and the TODO are in `docs/PLAN_1.0.8.md`. The candidates are in `docs/3DS_PERF_CANDIDATES_2026-12-02.md` (unmeasured estimates).
+
 ## Arena-entry stutter on the owner's New 3DS (2026-11-21): the top open item
 
 The owner's first play test showed severe stutter on entering a new area, which they read as textures thrashing in and out of memory. It has not been measured or fixed yet.
