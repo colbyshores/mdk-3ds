@@ -479,6 +479,27 @@ def object_pass(text):
             "body": text[sp[0]:sp[1]]}
 
 
+def object_fill_pass(text):
+    """The object FILL's block (1.0.8 C1): the innermost `if (...) {` block that
+    contains `objectView.addObject(obj,`. Since C1 the stream is built before
+    C3D_FrameBegin and only uploaded after it, so the fill (with the
+    invisible/removed skips) and the draw live in two `if (runtime)` blocks;
+    object_pass() above still resolves the draw's for the order/gate checks."""
+    at = text.find("objectView.addObject(obj,")
+    if at < 0:
+        return None
+    best = None
+    for m in re.finditer(r"\bif[ \t]*\([^\n]*?\)[ \t]*\{", text[:at]):
+        sp = block_span_from(text, m.end() - 1)
+        if sp is not None and sp[0] <= at < sp[1]:
+            best = (m, sp)
+    if best is None:
+        return None
+    m, sp = best
+    return {"start": sp[0], "end": sp[1], "header": m.group(0),
+            "body": text[sp[0]:sp[1]]}
+
+
 def frame_body_span(text):
     """Absolute (start, end) of the `while (aptMainLoop())` body — the frame, as
     distinct from the fixed-step loop inside it."""
@@ -1284,7 +1305,8 @@ def adjudicate(text, quiet=False):
     #     that walks the deque without skipping them draws corpses and dead pickups.
     #     `obj.dead` is the same skip without isRemoved's scan (remove() sets it as it
     #     appends; vm_tests FrontendDeadSkipMatchesIsRemoved pins the equivalence).
-    body = op["body"] if op else ""
+    fill = object_fill_pass(text)
+    body = fill["body"] if fill else ""
     say(CHK["objects-skip-invisible-and-removed"],
         bool(re.search(r"![ \t]*obj\.visible", body))
         and bool(re.search(r"isRemoved\(&obj\)|obj\.dead\b", body)),
