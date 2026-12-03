@@ -36,6 +36,19 @@ void heapLogRefusal(const char* what, size_t bytes);
 // bottom. Conversions of several sizes, and two with exponents near +-300 for
 // dtoa's power-of-5 cache (kept for the thread's life too).
 void heapPrimeFloatFormatting();
+
+// THE EMERGENCY RESERVE (2026-12-02). 256 KB of the main heap held from boot (at
+// the heap's base) and given back the first time operator new is refused, which
+// then tries again before it aborts. Why: the owner's level 8 (CIA, 64 MiB mode)
+// ended with the main heap full -- its ending (the arena breaking up, Kurt rising)
+// asked 199 KB more and the game aborted to HOME. heapRearmReserve() takes it
+// again before each level (main_3ds.cpp), only where it would sit near the base (never as an
+// island in the middle of the next level's room).
+void heapHoldReserve();
+void heapRearmReserve();
+// The reserve's bytes while it is held (0 once given back): the pre-level budget
+// leaves it out, as it leaves out Kurt's sprite archive.
+uint32_t heapReserveHeld();
 // std::set_new_handler's target (the aligned operator new still reaches it):
 // names the exhausted heap in the log, then aborts.
 void onHeapExhausted();

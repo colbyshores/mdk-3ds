@@ -174,6 +174,8 @@ int main(int argc, char** argv) {
     // Must run before any camera or geometry trig.
     mdk::mathLutInit();
 
+    // The emergency reserve, first, at the heap's base (heap_probe_3ds.h).
+    mdk::heapHoldReserve();
     mdk::log3dsOpen();
     // The main thread's dtoa cache, made at the heap's bottom (heap_probe_3ds.h).
     mdk::heapPrimeFloatFormatting();
@@ -489,10 +491,12 @@ int main(int argc, char** argv) {
     // a level that follows a level directly carries its own state here).
     if (fromFrontScreens) {
         mdk::heapProbe("menus-done");
-        // Kurt's sprite archive is not counted: it stays by design, and every level
+        // Kurt's sprite archive and the emergency reserve are not counted: they stay
+        // by design. The archive: every level
         // needs it (a level that would otherwise read it is not playing without it).
         const uint32_t heapUsed = mdk::heapUsedNow();
-        const uint32_t archive = (uint32_t)sprites.bytes().capacity();
+        const uint32_t archive =
+            (uint32_t)sprites.bytes().capacity() + mdk::heapReserveHeld();
         const uint32_t used = heapUsed > archive ? heapUsed - archive : 0u;
         if (mdk::preLevelHeapOverBudget(used)) {
             mdk::log3dsPrintf("WARNING: main heap holds %u bytes before the level loads (not "
@@ -517,6 +521,9 @@ int main(int argc, char** argv) {
                           spritesParsed ? "read" : "NOT read",
                           (unsigned)sprites.bytes().size());
     }
+    // The emergency reserve, held again if the last level gave it back
+    // (heap_probe_3ds.h): here, with no level loaded, on every path into one.
+    mdk::heapRearmReserve();
     // THE LEVEL (level_3ds.cpp): load, play, tear down; then round the loop for
     // the screen the flow names next, or out of it.
     if (runLevel3ds(levelLoop) == mdk::LevelEnd::Again) {

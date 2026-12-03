@@ -120,6 +120,72 @@ void onHeapExhausted() {
     abort();
 }
 
+// THE EMERGENCY RESERVE (heap_probe_3ds.h).
+extern "C" {
+extern char* fake_heap_start;   // newlib's sbrk window (heap_split.cpp)
+}
+
+namespace {
+
+const size_t kReserveBytes = 256u * 1024u;
+const size_t kReserveBaseWindowBytes = 8u * 1024u * 1024u;
+void* volatile g_reserve = nullptr;   // read and written under malloc's lock
+
+} // namespace
+
+void heapHoldReserve() {
+    g_reserve = malloc(kReserveBytes);
+}
+
+uint32_t heapReserveHeld() {
+    __malloc_lock(_REENT);
+    const uint32_t held = g_reserve ? (uint32_t)kReserveBytes : 0u;
+    __malloc_unlock(_REENT);
+    return held;
+}
+
+void heapRearmReserve() {
+    if (heapReserveHeld()) {
+        return;
+    }
+    void* p = malloc(kReserveBytes);
+    const bool refused = p == nullptr;
+    if (p && (char*)p - fake_heap_start > (ptrdiff_t)kReserveBaseWindowBytes) {
+        free(p);
+        p = nullptr;
+    }
+    __malloc_lock(_REENT);
+    if (p && g_reserve) {   // a race already re-armed it: keep one
+        __malloc_unlock(_REENT);
+        free(p);
+        return;
+    }
+    g_reserve = p;
+    __malloc_unlock(_REENT);
+    mdk::log3dsPrintf("heap: the emergency reserve %s",
+                      p ? "is held again"
+                        : (refused ? "was refused; not held for this level"
+                                   : "could not be placed near the base; not held for this level"));
+}
+
+namespace {
+
+// The reserve given back, under malloc's lock so two threads refused at once give
+// it back once. True when there was one to give.
+bool releaseReserve() {
+    __malloc_lock(_REENT);
+    void* p = g_reserve;
+    g_reserve = nullptr;
+    __malloc_unlock(_REENT);
+    if (!p) {
+        return false;
+    }
+    free(p);
+    return true;
+}
+
+} // namespace
+
 void onHeapExhaustedSized(size_t bytes) {
     mdk::log3dsDrain();
     heapProbe("OOM");
@@ -136,7 +202,8 @@ void onHeapExhaustedSized(size_t bytes) {
 // the same malloc and, on failure, calls the new handler without the size -- so
 // the 1.0.5 abort said "exhausted" with 25.7 MB free and could not say what was
 // asked for. This one asks malloc and, on failure, logs the size and the largest
-// block before it aborts. The array form forwards here; libstdc++'s operator
+// block before it aborts -- after giving back the emergency reserve and trying
+// once more (heap_probe_3ds.h). The array form forwards here; libstdc++'s operator
 // delete (free) pairs with both. libsupc++'s nothrow forms call this one too --
 // std::stable_sort's temporary buffer (texture_archive, arena_scene, end_level)
 // is the tree's only user -- so a refused buffer there aborts with this line,
@@ -146,6 +213,11 @@ void* operator new(std::size_t size) {
         size = 1;
     }
     void* p = malloc(size);
+    if (!p && mdk::releaseReserve()) {
+        p = malloc(size);
+        mdk::log3dsPrintf("heap: the main heap refused %u bytes; the emergency reserve given "
+                          "back (%s)", (unsigned)size, p ? "served" : "still refused");
+    }
     if (!p) {
         mdk::onHeapExhaustedSized(size);
     }
