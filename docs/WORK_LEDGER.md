@@ -6084,3 +6084,8 @@ What is worse, plainly:
 - **Evidence:** appliance cycle 12 (CIA cap, TOUR=20): levels 7,6,3,4,8,5, every arena, all six real endings -> stream, stats, fall; no FATAL, no crash dump, the reserve never needed; level 8 peaked at 27.6 MB (the owner's play 28.9). Owner: the last two levels played through on the test CIA without a crash. Two fresh reviews (the borrow, then the reserve): findings taken. Gates, arm_compile_check and the host suite: see the release commit.
 - **Next (1.0.8, docs/PLAN_1.0.8.md):** make level 8 hold less in play -- the arena views churn at a door's bubble edge (GUNT_2 built and released ~40 times in the owner's log), and the other arenas could be released when the ending starts.
 
+
+## 2026-12-03 -- 1.0.7 published
+
+- **What:** v1.0.7 (commit 43c0b34f: the emergency main-heap reserve, Kurt's sprite archive once per session, the renderer reserves, the snowboard stick) published as `mdk.cia` on archive.org `mdk-3ds` (history kept; description SHA-256 swapped, one occurrence) and as GitHub release v1.0.7 (latest).
+- **Evidence:** SHA-256 5ed7be71f83f584eac9a65739195a5fa8286ef52a8e94484dbee18266f58ae40 (245,838,784 bytes, title version 1031); the public archive.org download hashes to the same value. Before publishing: Linux build, gates, arm_compile_check (287 mutants) and the host suite exit 0 on 43c0b34f; no harness strings in the ELF; appliance TOUR cycle 12 and the owner's playthrough of the last two levels (see the entry above). Cycle 13 (the squeezed level-8 ending) was stopped unfinished at the owner's call.
