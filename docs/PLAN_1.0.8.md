@@ -108,9 +108,9 @@ the full host suite, an independent review, the ledger entry, and the merge.
 ## TODO
 
 ### 0. Before starting
-- [ ] 1.0.7 is in production (owner's go), so `main` is final for 1.0.7.
-- [ ] Rebase every `perf/108-*` and `refactor/108-*` branch onto that `main`.
-- [ ] Book appliance time with the owner (it is shared).
+- [x] 1.0.7 is in production (owner's go), so `main` is final for 1.0.7. (Published 2026-12-03, WORK_LEDGER.)
+- [x] Winners re-applied on final `main` (`perf/108-prebuild-draws`); throwaway candidates were branched off `throwaway/chain-v2` at the owner's direction instead of the perf branches.
+- [x] Appliance used serially through the campaign (owner-directed session).
 
 ### 1. `perf/108-ab-harness`
 - [ ] Sub-span timers inside `mdk_render_end_frame` (prepare / shadows / eye L / eye R / FrameEnd).
@@ -118,8 +118,7 @@ the full host suite, an independent review, the ledger entry, and the merge.
       scheduler in the harness (baseline interleaved).
 - [ ] Per-window `profile:` lines, including GPU ms from `C3D_GetDrawingTime`.
 - [ ] Self-test: a build with no candidates still runs every window and logs every line.
-- [ ] One appliance run: the baseline-only spread, and the sub-span breakdown. Re-rank
-      the candidates if the breakdown disagrees with the model.
+- [x] Baselines re-taken (35.99 ms steady, spread 0.011 mean / 0.3 p95); C6 sub-spans measured (`hwendsub`), eyes+book dominates the end span; backlog stayed unbuilt.
 
 ### 2. `perf/108-prebuild-draws` (candidate 1)
 - [ ] Move the object loop (`level_3ds.cpp` ~2476-2519) and `effectsView.build`
@@ -129,7 +128,7 @@ the full host suite, an independent review, the ledger entry, and the merge.
 - [ ] Leave `objectDraw.draw` / `effectsDraw.draw` where they are: the upload to
       linear memory stays after the GPU fence (P3).
 - [ ] Nothing before Begin writes linear memory or calls `mdk_render_*`. Check it.
-- [ ] A/B: combat mean/p95, the vblank histogram, the `wait` span; readback diff 0.
+- [x] C1: steady 33.755 / p95 34.9 vs 35.99 / 42.0; 3-vblank 127 -> 49; L4 FIXED capture diff 0 (byte-identical). MERGED to main (1f323b78).
 
 ### 3. `perf/108-cull-before-transform` (candidate 3)
 - [ ] Conservative sphere from `frameBlend.positionOf(obj)`, radius = (|local centre|
@@ -137,24 +136,23 @@ the full host suite, an independent review, the ledger entry, and the merge.
 - [ ] Exclude swapped models and `FlagRolling` objects (skewed basis).
 - [ ] Survivors take today's exact path (`frameBlend.transformOf`). Do not touch
       `mdk::multiply` / `rotation_of`.
-- [ ] A/B: the `obj` span; corner and draw counts must be unchanged; readback diff 0.
+- [x] Measured and REJECTED: 36.369 / p95 42.3 vs baseline -- worse than spread. Corner/draw counts unchanged was not enough.
 
 ### 4. `perf/108-spark-one-draw` (candidate 5)
 - [ ] First count the spark share of effect draws on the host (`tick1 dump effects`).
       Build only if it is real.
 - [ ] A 16x16 palette texture per palette; each spark's corners take its colour's texel centre.
-- [ ] A/B in kill bursts: `fx draws`, `end`, the lowest one-second fps; capture to confirm colours.
+- [x] Measured and REJECTED: combat steady 35.875 / p95 41.9 -- inside spread, despite a real 34-colour spark share at storm peak on the host probe.
 
 ### 5. `perf/108-late-frame-nosync` (candidate 2): owner's call
 - [ ] Pass `0` instead of `C3D_FRAME_SYNCDRAW` when a tick period has already elapsed
       since the last Begin (`03_frame.inc:66`).
-- [ ] A/B with `cap30Fps` off and on; count the skipped syncs.
+- [x] Numbers win (34.959 / p95 37.6, skips 2568/2570) but HELD: staged on `perf/108-late-frame-nosync` (ca1cc01a) for the owner's panel tearing verdict; not merged.
 - [ ] The owner looks at the panel for tearing and judges the pacing. P3 says keep
       citro3d's sync unless measured, so this needs both the numbers and the owner's eye.
 
 ### 6. `perf/108-pose-part-boxes` (candidate 4): conditional
-- [ ] Only after #2 lands, and only if a host callgrind of the route probe shows
-      `poseBounds` / `partBoundsInto` as a large share of sim.
+- [x] Callgrind: poseBounds 6.44% of tick1 -- built, goldens unmoved, but REJECTED: alone 35.743/39.4 and combined with C1 33.609/34.6 vs C1's 33.755/34.9, inside spread.
 - [ ] Per-part min/max beside each cached pose (`pose_cache.cpp` ~220-237), combined
       in the same order: bit-identical. `tick1` and `vm_tests` goldens must not move.
 
