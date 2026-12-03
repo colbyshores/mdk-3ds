@@ -35,6 +35,11 @@ bool Bni::parse(Bni* out, std::vector<uint8_t>&& bytes) {
     return true;
 }
 
+void Bni::forgetDecoded() {
+    std::vector<std::pair<std::string, Texture>>().swap(images_);
+    std::vector<std::pair<std::string, SpriteAnimation>>().swap(animations_);
+}
+
 bool Bni::has(const std::string& name) const {
     return index_.find(name) != nullptr;
 }

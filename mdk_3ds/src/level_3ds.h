@@ -24,6 +24,10 @@
 
 namespace mdk {
 
+namespace formats {
+class Bni;
+}
+
 // What the session loop does after a level: round again for the screen the
 // flow names next (the stream, the menu, the next level), or out to the exit.
 enum class LevelEnd { Again, Exit };
@@ -44,6 +48,10 @@ struct LevelLoop3ds {
     menu::PauseMenu& pauseOptions; // the START menu's pages, kept for the session
     CheatsMenu& cheatsPage;
     CheatsMenu::Switches& cheatSwitches;
+    // Kurt's sprite archive (TRAVERSE/TRAVSPRT.BNI): one file for every level, so
+    // main() reads it before the first level and the session keeps it.
+    formats::Bni& sprites;
+    bool& spritesParsed;
     volatile bool* resumePending;  // set by the APT hook (main_3ds.cpp) on a wake
 };
 

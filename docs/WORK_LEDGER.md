@@ -6067,3 +6067,12 @@ What is worse, plainly:
   - `make -C tests/scripts test`: rc 0.
   - `gates_batch_integrity.py --staged`: PASS.
   - A fresh read-only review found nothing material, and it judged the check-6 change a strengthening.
+
+## 2026-12-02 -- the last heap pins, and Kurt's sprite archive read once per session
+
+- **What:** (1) the session's small GPU objects are made at renderer creation and the dtoa caches at thread start (320db059, d665a6a3); (2) the renderer's per-frame lists are reserved at creation at their measured sizes (56b02c61); (3) `TRAVERSE/TRAVSPRT.BNI` (2,333,436 bytes) is read in `main` before the first level and kept for the session, and its decode caches are given back at each level's end (`Bni::forgetDecoded`).
+- **Why:** (3): chain cycle 10 (ALLOCMAP build, Old 3DS) died at level 3's load with `operator new` 2,333,436 refused, largest block 1,997,690 of 14.4 MB free; a libctru free-list node had halved the main heap, and this was the load's largest contiguous request.
+- **Cost:** the archive stays resident between levels (main heap `used` at teardown 1.04 -> 3.52 MB).
+- **Evidence:** cycle 8 (ALLOCMAP) found the pins; cycle 9 (CIA cap) 0 main-heap refusals, `big` 8.7-16.6 MB; cycle 11 (CIA cap, final code) levels 7,6,3,4,8,5 and the menu, no FATAL, no crash dump, `big` 9.7-13.6 MB at the level teardowns, 4 screen pixel buffers taken from the linear heap by the fallback. Host suite, gates and arm_compile_check exit 0. Reviews: no blockers (the sprite read's placement and the caches were the review's findings, both taken).
+- **Owner test:** test CIA (numbered 1.0.6) on the owner's 3DS, `/cias/mdk-1.0.7-test.cia`; production waits for the owner.
+

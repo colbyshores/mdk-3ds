@@ -282,8 +282,9 @@ mdk::LevelEnd runLevel3ds(mdk::LevelLoop3ds& loop) {
     int32_t skyRangeCount = 0;
     // Kurt's sprites. TRAVERSE/TRAVSPRT.BNI is the same archive the HUD and the
     // scripts read (C# Viewer loads it once and passes it to all three), and the
-    // level's palette indexes it, exactly as there.
-    mdk::formats::Bni sprites;
+    // level's palette indexes it, exactly as there. The session's (main_3ds.cpp
+    // reads it before the first level); its decode caches go at the level's end.
+    mdk::formats::Bni& sprites = loop.sprites;
     mdk::KurtSprite kurtSprite;
     bool kurtSpriteReady = false;
     // The sprites ARCHIVE parsed, which is not the same fact as kurtSpriteReady:
@@ -435,9 +436,7 @@ mdk::LevelEnd runLevel3ds(mdk::LevelLoop3ds& loop) {
             // Kurt's frames are loaded whether the arena view worked or not: the
             // sprite is his, not the arena's, and a level with no arena geometry
             // still has him.
-            std::vector<uint8_t> spriteBytes;
-            if (!data.read("TRAVERSE/TRAVSPRT.BNI", &spriteBytes) ||
-                !mdk::formats::Bni::parse(&sprites, std::move(spriteBytes))) {
+            if (!loop.spritesParsed) {
                 mdk::log3dsPrintf("sprites: TRAVSPRT.BNI did not load -- Kurt is invisible");
             } else {
                 // The archive PARSED, which is the runtime's requirement and not
@@ -3104,6 +3103,9 @@ mdk::LevelEnd runLevel3ds(mdk::LevelLoop3ds& loop) {
         // The level's HD copies table goes with it (render_c3d_hd_set.h): its
         // records were made during play, scattered through the heap's middle.
         mdk_render_forget_hd_records(renderer);
+        // The sprite archive's decode caches: this level's images and animations,
+        // made during its load and play, go with it (the archive is the session's).
+        loop.sprites.forgetDecoded();
         // The heap and linear figures with no level loaded: a level-to-level run
         // returns to the same figures here (mem[run-start] is the first).
         mdk::heapProbe("level-teardown");

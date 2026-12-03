@@ -77,6 +77,12 @@ public:
     // when there is no such entry.
     bool animation(const std::string& name, SpriteAnimation* out) const;
 
+    // The decoded images and animations given back. An archive that outlives a
+    // level (the 3DS keeps Kurt's for the session) would otherwise keep what that
+    // level decoded, allocated in the middle of its data. Callers hold copies, so
+    // this invalidates nothing; the next use decodes again.
+    void forgetDecoded();
+
 private:
     ArchiveIndex index_;
 

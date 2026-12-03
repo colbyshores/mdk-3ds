@@ -10,20 +10,10 @@ The owner's first play test showed severe stutter on entering a new area, which 
 - **Suspects:** the one-arena pixel stream's blocking finish, GPU-texture LRU eviction, and the 6 MiB HD budget. All three were sized for the Old 3DS.
 - **Method and handoff:** see `docs/WORK_LEDGER.md`, "PAUSE AND HANDOFF (2026-11-21)", item 1.
 
-## The updater's TLS trust anchors are too narrow (2026-12-01)
+## The main heap's remaining pins: libctru's free-list nodes (2026-12-02)
 
-`mdk_3ds/third_party/3ds-updater/include/3ds_updater/updater_ca.h` embeds two roots (Go Daddy G2, Sectigo R46). Checked from the workstation on 2026-12-01: archive.org verifies against them (root valid to 2037); **api.github.com and github.com do not** (code 20), so the GitHub fallback cannot connect.
-- **Risk:** if archive.org changes certificate authority, every installed copy stops updating and the fix cannot reach players through the updater (manual reinstall only).
-- **Fix:** widen the bundle in the library (a curated Mozilla root subset), add a host check that every default endpoint verifies against it, and ship it in the next release.
-- **Not a build fault:** a console with a wrong clock fails `BADCERT_EXPIRED`/`BADCERT_FUTURE` (the appliance did, 2026-12-01); the check is silent and the game plays.
-- Runbook: vault `20-runbooks/3ds-updater-integration-and-archive-org-release.md`; incident `40-incidents/2026-12-01-updater-held-4mb-main-heap-cia-oom.md`.
-
-## The main heap's remaining level-to-level pins (measured 2026-12-02; not worth a fix yet)
-
-After the HD table and the draw queue's back buckets stopped pinning (docs/WORK_LEDGER.md, 2026-12-02), the whole campaign at the CIA's heap holds `big` at 11.35 MB after every level (cycle 5). What is still made during play and kept, from the allocation map with thread and linear-heap tracking (cycle 6, `throwaway/chain-hw` d83e25be, ALLOCMAP):
-- **newlib's dtoa cache (`_Balloc`, `__i2b`) on a worker thread** (thread 2, first float logged mid-level -- the streaming worker's `stream: 10.0 s: busy ...` lines): the per-thread freelist array (132 B) and Bigints (24-36 B) live as long as the thread. Fix if needed: format one float on each worker at its start (boot), so the cache is made at the heap's bottom; the same for the main thread.
-- **libctru's 20-byte linear-heap nodes** (`linearMemAlign` mallocs one per live linear block) for linear blocks made mid-level that outlive the level: two 4 KB `C3D_TexInitWithParams` textures from level 7, the glow pass's 7.5 KB buffer (`drawGlow`, made on first use), and one 34.5 KB `mdk_render_create_dynamic_mesh` from a fall that outlives the fall (check whether that one is a leak). Fix if needed: make the session-long ones at renderer creation; free the fall's with the fall.
-- They are tiny and few, and `big` holds level from the first level to the last -- but WHERE it holds varies run to run with where they land: 11.35 MB (cycle 5), 9.67 (4), 7.69 (7, the split). At 7.69 MB a fall's 2.8 MB picture buffer was refused by the main heap five times and taken from the linear heap by the fallback (nothing missing on screen). The worker's dtoa cache is the cheapest to remove (one float formatted at the worker's start) if the spread ever matters. An ALLOCMAP build (2 MB less main) does run short in level 3 (cycle 6: refusals, then the run stopped) -- the measurement build's squeeze, not the game's: cycle 5 at the real cap played all six levels clean.
+Our own mid-level blocks are gone (docs/WORK_LEDGER.md, 2026-12-02). What is left is libctru's: `MemPool::Deallocate` mallocs a 16-byte main-heap node for a non-adjacent linear/VRAM free, and where one lands mid-level it splits the heap (cycle 10: one halved a 16.8 MB free stretch). Not fixable without patching libctru; the answer is to avoid large contiguous requests during play.
+- Also seen: the 600x360 pixel buffers on the screens between levels are refused by the main heap and taken from the linear heap (4 in cycle 11, 15 MB linear free). The fallback holds; watch it if linear use grows.
 
 ## CLOSED 2026-12-02: the Linux frame gate's L3_f1 hash moved (it was the run/walk badge, not the environment)
 

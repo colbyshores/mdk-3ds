@@ -351,6 +351,18 @@ int main(int argc, char** argv) {
     // mirrored when the page opens.
     static mdk::CheatsMenu cheatsPage;
     static mdk::CheatsMenu::Switches cheatSwitches;
+    // KURT'S SPRITE ARCHIVE (TRAVERSE/TRAVSPRT.BNI, 2.3 MB): the same file for every
+    // level -- Kurt's frames, the HUD and the scripts' built-in behaviours all read
+    // it -- so it is read once, before the first level, and the session keeps it.
+    // Read per level it was the load's largest single block: a level after others
+    // had to find 2.3 MB in one piece among what the levels before had left between
+    // their data, and the chain harness's cycle 10 (Old 3DS, 2026-12-02, the
+    // allocation-map build) ran out of exactly that at level 3's load. Read before
+    // any level's data, it is placed among the session's own blocks. Its contents
+    // never change after the parse (nothing here adds to it); its decode caches are
+    // given back at each level's end (Bni::forgetDecoded).
+    static mdk::formats::Bni sprites;
+    static bool spritesParsed = false;
 
     // =====================================================================
     // THE LEVEL LOOP (package 2, the next-level transition). One pass per level:
@@ -377,7 +389,8 @@ int main(int argc, char** argv) {
     mdk::LevelLoop3ds levelLoop{renderer,         flow,           screen,          exitReason,
                                 frame,            steps,          isNew3ds,        enhancedToggles,
                                 controls,         run,            saves,           pauseOptions,
-                                cheatsPage,       cheatSwitches,  &g_resumePending};
+                                cheatsPage,       cheatSwitches,  sprites,         spritesParsed,
+                                &g_resumePending};
     for (;;) {
     // THE STREAM (package #18b), when the flow shows one: after a level's end (the
     // level-end hook goes round the loop for it, after the level's teardown). Its
@@ -476,13 +489,33 @@ int main(int argc, char** argv) {
     // a level that follows a level directly carries its own state here).
     if (fromFrontScreens) {
         mdk::heapProbe("menus-done");
-        const uint32_t used = mdk::heapUsedNow();
+        // Kurt's sprite archive is not counted: it stays by design, and every level
+        // needs it (a level that would otherwise read it is not playing without it).
+        const uint32_t heapUsed = mdk::heapUsedNow();
+        const uint32_t archive = (uint32_t)sprites.bytes().capacity();
+        const uint32_t used = heapUsed > archive ? heapUsed - archive : 0u;
         if (mdk::preLevelHeapOverBudget(used)) {
-            mdk::log3dsPrintf("WARNING: main heap holds %u bytes before the level loads, over the "
-                              "%u-byte budget: something stayed resident that every level must "
-                              "now play without (heap_split_policy.h)",
+            mdk::log3dsPrintf("WARNING: main heap holds %u bytes before the level loads (not "
+                              "counting Kurt's sprite archive), over the %u-byte budget: "
+                              "something stayed resident that every level must now play "
+                              "without (heap_split_policy.h)",
                               (unsigned)used, (unsigned)mdk::kPreLevelMainHeapBudgetBytes);
         }
+    }
+    // Kurt's sprite archive, before the first level (see its declaration): read
+    // here, ahead of any level's data, it is placed among the session's own
+    // blocks and not left as an island in the middle when that level goes. A
+    // failure is the level's to report (Kurt invisible, no HUD, no scripts), and
+    // the next level tries again.
+    if (!spritesParsed) {
+        const mdk::formats::MdkData spriteData =
+            mdk::formats::MdkData::find(mdk::formats::fileSystem());
+        std::vector<uint8_t> spriteBytes;
+        spritesParsed = spriteData.read("TRAVERSE/TRAVSPRT.BNI", &spriteBytes) &&
+                        mdk::formats::Bni::parse(&sprites, std::move(spriteBytes));
+        mdk::log3dsPrintf("sprites: TRAVSPRT.BNI %s for the session (%u bytes)",
+                          spritesParsed ? "read" : "NOT read",
+                          (unsigned)sprites.bytes().size());
     }
     // THE LEVEL (level_3ds.cpp): load, play, tear down; then round the loop for
     // the screen the flow names next, or out of it.
