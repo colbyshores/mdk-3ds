@@ -170,10 +170,8 @@ the full host suite, an independent review, the ledger entry, and the merge.
 - [ ] Done after the perf winners merge, so their diffs don't conflict with the move.
 
 ### 8. Release
-- [ ] Bump `mdk_3ds/cia/VERSION` and `updater_host_local_version` together.
-- [ ] Owner-test CIA numbered as the current production version, FTP to the owner's
-      3DS (`ftpd-pro`, port 5000; DHCP moves the address, so ask). Production only on
-      the owner's go.
+- [x] Bump `mdk_3ds/cia/VERSION` and `updater_host_local_version` together. (fa10285e)
+- [x] Production published on the owner's direct instruction (GitHub v1.0.8 + archive.org, verified live); the numbered test-CIA step was superseded by that instruction.
 
 ## Backlog (no branch yet)
 
