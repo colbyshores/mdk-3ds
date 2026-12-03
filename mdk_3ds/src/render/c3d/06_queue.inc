@@ -85,15 +85,18 @@ static void prepareQueue(RendererC3D* r) {
     if (r->queue.empty() || !r->inFrame) {
         return;
     }
-    // Exact capacity for the frame (the records point into the queue, which
-    // nothing mutates between here and the queue reset after the eye loop).
+    // Capacity for the frame before any record is appended (the records point
+    // into the queue, which nothing mutates between here and the queue reset
+    // after the eye loop). Created at kPreparedReserve; a frame that needs more
+    // gets half again as much, so a busier level grows it once, not a few
+    // records at a time (each growth is a block left among the level's data).
     {
         size_t total = r->insetOverDraws.size();
         for (int32_t pass = 0; pass < mdk::kDrawQueuePassCount; pass++) {
             total += r->queue.bucket(pass).size() + r->queue.backBucket(pass).size();
         }
         if (r->prepared.capacity() < total) {
-            r->prepared.reserve(total);
+            r->prepared.reserve(total + total / 2);
         }
     }
     // THE CAMERA'S ARENA OVER THE OTHER ONE (render/draw_queue.h), with the

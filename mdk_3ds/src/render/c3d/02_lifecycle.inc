@@ -13,6 +13,9 @@ static bool ensureCanvasMesh(MdkRenderer rr, RendererC3D* r, int32_t corners);
 // 2160 corners (needs of 858 and 1080 -- the mesh doubles a need; the statistics
 // and the fall, 2026-12-02); a screen that wants more still grows it.
 static constexpr int32_t kCanvasReserveCorners = 2048;
+// The frame's prepared draws at creation: one per queued batch, both arenas'
+// (06_queue.inc reserves more, with headroom, if a frame ever queues more).
+static constexpr int32_t kPreparedReserve = 512;
 // Defined in 03_toggles.inc beside mdk_render_set_enhanced_toggles; called from
 // mdk_render_create below.
 static void applyFramePacing(RendererC3D* r);
@@ -187,12 +190,20 @@ static bool buildEyeTargets(RendererC3D* r, int sx, int sy) {
     r->textures.reserve(1024);
     r->creationLog.reserve(1024);
     r->palettes.reserve(16);
-    r->prepared.reserve(256);
+    // The lists below are sized from the chain harness's allocation map
+    // (2026-12-02, cycle 8): a list that first outgrows its reserve in the
+    // middle of a level leaves its new block there for the session, between
+    // that level's data. Seen: the mesh table at 16 slots (16 bytes a slot;
+    // acquireMeshSlot reuses them level to level), two draw-queue buckets
+    // regrown to 128 draws (20 KB each), the canvas's corners to 2048 (48 KB)
+    // and the prepared draws to ~390. Each is now made here, at the heap's base.
+    r->meshes.reserve(64);
+    r->prepared.reserve(kPreparedReserve);
     r->canvasQuads.reserve(256);
-    r->canvasVerts.reserve(1024);
+    r->canvasVerts.reserve(kCanvasReserveCorners);   // the canvas mesh's own size
     r->insetOverDraws.reserve(16);
     r->packQueue.reserve(64);
-    r->queue.reserve(256, 64);
+    r->queue.reserve(256, 128);
 
     // The command buffer is 4x the default (256 KB -> 1 MB).
     //
