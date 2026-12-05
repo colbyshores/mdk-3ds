@@ -1,0 +1,15 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "MDK",
+  "wikidata": "Q1881315",
+  "system": "PC (Windows)",
+  "type": "port",
+  "project": "MDK for the Nintendo 3DS",
+  "status": "released",
+  "targets": ["3DS", "Linux"],
+  "toolchain": ["libctru", "SDL3"],
+  "approach": "C++ source port of the C#/SDL3 mdk-sdl port; libctru/Citro3D on 3DS, SDL3/Vulkan on Linux.",
+  "maintainers": [{ "name": "colbyshores", "link": "https://github.com/colbyshores" }],
+  "links": [{ "label": "Upstream mdk-sdl (C#)", "url": "https://github.com/nautilusbits/mdk-sdl" }],
+  "notes": "Needs the user's own MDK install (e.g. GOG); the repo ships no game data. Builds a .3dsx or .cia with the data packed in. The original 3DS is the performance target."
+}
