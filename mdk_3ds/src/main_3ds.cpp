@@ -123,15 +123,19 @@ int main(int argc, char** argv) {
     aptHook(&s_lifecycleCookie,
             [](APT_HookType hook, void*) {
                 if (hook == APTHOOK_ONWAKEUP || hook == APTHOOK_ONRESTORE) {
-                    // The bottom screen goes dark again where the frame loops
-                    // take this flag -- on the main thread, with the game in
-                    // front -- not here: the wake hook runs on APT's thread and
-                    // fires while MDK sits suspended behind HOME too (review).
+                    // Back in front: the loops rebase their clocks and take the
+                    // bottom screen dark again via this flag (main thread, game
+                    // in front). Not set here: this runs while APT hands focus
+                    // back, before the frame loop resumes.
                     g_resumePending = true;
-                } else if (hook == APTHOOK_ONSUSPEND) {
-                    // The HOME menu gets its bottom screen lit (main thread,
-                    // inside aptMainLoop; platform/bottom_screen_3ds.h). Sleep
-                    // needs nothing: the LCDs go off with it.
+                } else if (hook == APTHOOK_ONSUSPEND || hook == APTHOOK_ONSLEEP ||
+                           hook == APTHOOK_ONEXIT) {
+                    // Hand the OS a LIT bottom screen for anything it drives
+                    // itself: the HOME menu needs it, and the launcher will NOT
+                    // re-power a backlight we turned off, so exit must restore it
+                    // too (Turok / Perfect Dark both do this). The call is a
+                    // transient gsp::Lcd session, so it is safe to issue from
+                    // inside the hook and across the applet handover.
                     mdk::bottomScreenLight(true);
                 }
             },

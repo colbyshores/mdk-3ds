@@ -6,24 +6,29 @@
 // MDK draws only on the top screen; the bottom one showed black with its
 // backlight on for the whole session (owner, 2026-12-02: turn it off). The
 // backlight is powered off at boot and on again whenever the game is not the
-// one showing: lit at the HOME menu (the APT suspend hook, main_3ds.cpp, on the
-// main thread inside aptMainLoop) and dark again where the frame loops take
-// the resume flag (main thread, game in front -- the wake hook runs on APT's
-// own thread and fires while MDK is suspended too, so it only sets the flag);
-// lit at the ordinary exit and in the out-of-memory abort (which may run on
-// the streaming worker) -- so neither HOME nor the next title inherits a dark
-// screen. Sleep needs nothing: the LCDs go off with it. Each call is cheap IPC
-// to gsp::Lcd and a no-op when the service could not be opened.
+// one showing: lit at the HOME menu / sleep / exit (the APT hook, main_3ds.cpp)
+// and dark again where the frame loops take the resume flag (main thread, game
+// in front). Lit at the ordinary exit and in the out-of-memory abort too, so
+// neither HOME nor the next title inherits a dark screen.
+//
+// EVERY call uses a TRANSIENT gsp::Lcd session (open, one command, close) and
+// never holds the service between calls or across an APT transition. A held
+// session deadlocks the HOME handover; this is the Turok / Perfect Dark idiom.
+// Each call is cheap IPC, and a no-op when the service could not be opened
+// (the cosmetic fallback is a lit screen).
 // ============================================================================
 
 namespace mdk {
 
-// Opens gsp::Lcd and powers the bottom backlight off. False (and the screen
-// left as it was) when the service could not be opened.
+// Powers the bottom backlight off. False when gsp::Lcd could not be opened (the
+// screen is then left as it was).
 bool bottomScreenOff();
-// The backlight on (`lit`) or off again, once bottomScreenOff succeeded.
+
+// The backlight on (`lit`) or off, in a transient session.
 void bottomScreenLight(bool lit);
-// The backlight on and the service closed (before gfxExit).
+
+// The backlight on, for every exit route: called before gfxExit and from the
+// OOM abort. Equivalent to bottomScreenLight(true) with the transient idiom.
 void bottomScreenRestore();
 
 } // namespace mdk
