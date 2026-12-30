@@ -406,6 +406,18 @@ struct EnhancedToggles {
     // ignores it.
     int32_t stereoStyle = 1;
 
+    // 3DS: THE 800PX MODE (issue #1, owner 2026-12-29). With the physical 3D
+    // slider all the way down, the top screen runs its 400x240 WIDE mode --
+    // the game's 400x240 picture across 800 physical columns, half-width
+    // pixels, one mono target -- instead of the narrow 240x400 stereo pair.
+    // OFF by default. The Old 2DS has no wide mode at all (its panel cannot do
+    // it), so there the menu row is hidden and the setting is ignored even when
+    // config.ini says on; every other model (3DS, 3DS XL, New 3DS, New 3DS XL,
+    // New 2DS XL) offers it. The slider wins over the option: slider up is
+    // stereo, as always. The PC ignores it. (render.h
+    // mdk_render_set_wide_available, pica_matrix.h wideModeWanted,
+    // c3d/03_eye.inc applyDisplayTargets.)
+    bool wideMode = false;
 };
 
 // ---------------------------------------------------------------------------

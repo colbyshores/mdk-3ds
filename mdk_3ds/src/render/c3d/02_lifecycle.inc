@@ -158,6 +158,44 @@ static bool buildEyeTargets(RendererC3D* r, int sx, int sy) {
     return true;
 }
 
+// THE 800PX MODE's single mono target (issue #1, 03_eye.inc enterWide): the
+// game's 400x240 picture as a 240x800 buffer -- the top framebuffer's memory
+// layout is 800 rows of 240 either way (gfxInit always allocates it that way,
+// so wide costs no framebuffer memory at all), and the wide panel reads all
+// 800 rows as columns instead of 400: the same picture, half-width pixels.
+// Vault 10-projects/turok/findings/800-column-top-screen-mode-and-mandarine.md.
+//
+// `sx` is the edge-smoothing scale ALONG THE MEMORY LINES (the 240 axis): 2
+// gives a 480x800 target the transfer averages 2x1. 2x2 is never asked in
+// wide: the transfer engine scales along the memory lines or both ways, never
+// only along the 800 (same vault note), and 480x1600 would be the whole 3 MB
+// bank. The output is GFX_LEFT only -- in wide mode the panel is one screen
+// and the right-eye output is not read.
+static bool buildWideTarget(RendererC3D* r, int sx) {
+    const int w = kScreenWidth * sx;  // along the memory lines: 240, or 480 smoothed
+    const int h = kScreenHeight * 2;  // 800: the wide panel is two 400s of columns
+    C3D_RenderTarget* left = C3D_RenderTargetCreate(w, h, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
+    if (!left) {
+        mdk::log3dsPrintf("C3D_RenderTargetCreate(wide %dx%d) FAILED (vram free %u)", w, h,
+                          (unsigned)vramSpaceFree());
+        return false;
+    }
+    C3D_RenderTargetSetOutput(left, GFX_TOP, GFX_LEFT, displayTransferFlags(sx, 1));
+    r->targetLeft = left;
+    r->targetRight = nullptr;
+    // targetScale stays 1: the glow's bloom path keys on it (06_glow.inc) and
+    // is a narrow-mode path -- wide frames do not run it (03_frame.inc).
+    r->targetScale = 1;
+    r->targetScaleX = sx;
+    r->targetScaleY = 1;
+    r->targetWidth = w;
+    r->targetHeight = h;
+    r->targetsShareDepth = false;
+    mdk::log3dsPrintf("targets: 800px wide %dx%d, scale %dx1 (vram free %u)", w, h, sx,
+                      (unsigned)vramSpaceFree());
+    return true;
+}
+
  MdkRenderer mdk_render_create(const MdkRenderDesc* desc) {
 
     // R1: the FPSCR's FZ and DN bits MUST be set before any application float
@@ -635,6 +673,27 @@ static bool buildEyeTargets(RendererC3D* r, int sx, int sy) {
     releaseGlow(r);
     releaseShadowMap(r);
     releaseEyeTargets(r);
+    // THE 800PX MODE: leave the panel the way the HOME menu and the next title
+    // expect it -- narrow. AFTER the releases and before C3D_Fini, which is what
+    // drains the queue: a wide target that is still installed when the mode byte
+    // changes is a wide panel pointed at a buffer about to be deleted, and the
+    // deletes are exactly the calls that wait for the GPU to be done with it.
+    // The mode byte itself never waits on the GPU (gfxSetWide writes libctru's
+    // one top-mode variable, applied at the next frame swap, and there is no
+    // next swap here), so this cannot strand the teardown behind a GPU the HOME
+    // menu already owns -- unlike a frame or a queue wait, which is why the
+    // restore is a byte write and not a sync (n2o's rd_shutdown does the same).
+    //
+    // gfxSetWide(false) lands the panel in plain 2D, and 2D is what is left:
+    // there is no frame after this one, so re-raising stereo would only promise
+    // a picture nothing draws, and a console handed to the HOME menu in 2D is
+    // the mode every title expects to start from. Only a renderer that actually
+    // went wide touches the byte -- one that never did leaves the mode the
+    // frontend set at startup.
+    if (r->wideLive) {
+        gfxSetWide(false);
+        r->wideLive = false;
+    }
     if (r->dvlb) {
         if (r->casterProgramReady) {
             shaderProgramFree(&r->programCaster);

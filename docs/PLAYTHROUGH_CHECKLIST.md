@@ -102,7 +102,7 @@ its fall; run the **Every fall** list (under "Every level") on at least one.
     jogs, and letting go goes back to the toggle. R fires, ZR does not. START
     opens the pause menu, SELECT does not. The C-Stick walks (up forward, down
     back, sideways strafe) while X/B/Y/A still walk and the circle pad looks.
-    Pause menu SWAP STICKS (row 27; 3D STYLE row 28 follows it now): on, the circle pad walks and the
+    Pause menu SWAP STICKS (row 27; 3D STYLE row 28 and 800PX MODE row 29 follow it now): on, the circle pad walks and the
     C-Stick looks at the same speed; it is still set after a restart. In the
     scope X and B still zoom.
   - Wrong: the run toggles twice per press or toggles while the menu is open,
@@ -440,6 +440,21 @@ its fall; run the **Every fall** list (under "Every level") on at least one.
       either style. Old config.ini files without the key get DEEP too.
       The guest log says which style a level drew: `stereo: style=... set=...
       effective=...`, and `stereo startup: ...` for the main menu.
+    - **800PX MODE** (ON / OFF, OFF by default -- issue #1): with the physical 3D
+      slider all the way DOWN, the top screen runs its WIDE mode -- the game's
+      400x240 picture across 800 physical columns, half-width pixels, one mono
+      image -- instead of the narrow pair. The slider wins over the option:
+      slider up is stereo as always. The row is ABSENT on the Old 2DS (its panel
+      has no wide mode) and present on every other model; a CFGU that will not
+      read hides it too. In wide mode the bloom is skipped (a narrow-mode path;
+      the billboards stay) and edge smoothing still applies, 2x1 along the
+      panel's memory lines. The guest log tells the whole story: `screen: model
+      N, 800px mode offered/hidden (cfg=...)` at boot, then `800px: wide mode ON
+      (2x1)` / `800px: wide mode OFF, narrow pair back` / `800px: entry FAILED,
+      narrow until 800PX MODE is re-toggled`. MANDARINE SHOWS ONLY THE FIRST 400
+      OF THE 800 COLUMNS -- a half-width picture there is the emulator, not the
+      port (vault turok finding); judge this row on a console: the picture is
+      the same game at double horizontal resolution, text crisp, no stereo.
     - All apply at once with the menu open. Note the values you like; they
       become the defaults.
 - [ ] **HOME and lid sleep** -- c95310c9 (never tested on a console)

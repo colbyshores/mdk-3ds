@@ -95,8 +95,8 @@ public:
     // The rows: RESUME, the settings (MOVIES HALF RATE, package #20c, then the
     // 3DS draw culls: TINY DEBRIS, TINY ENEMIES, then SCOPE IN 2D, SCOPE CLIP and
     // ROUND CAMERAS, then 3D DEPTH and 3D SCREEN DISTANCE, then SWAP STICKS, then
-    // 3D STYLE), CHEATS (#21), OPTIONS, MAIN MENU, QUIT.
-    static const int32_t kItemCount = 28;
+    // 3D STYLE, then 800PX MODE), CHEATS (#21), OPTIONS, MAIN MENU, QUIT.
+    static const int32_t kItemCount = 29;
     // SWAP STICKS (owner 2026-11-27): a New 3DS's only row. Without a C-Stick
     // (setCStick(false), the default) it is SHOWN DISABLED -- drawn greyed with
     // "NO C-STICK" and inert to every key -- rather than hidden, so the rows keep
@@ -105,6 +105,10 @@ public:
     // THE 3D STYLE (issue #2): DEEP or CLASSIC, appended after SWAP STICKS so
     // every row above keeps its number. DEEP is the shipped default.
     static const int32_t kStereoStyleRow = 28;
+    // THE 800PX MODE (issue #1): appended after 3D STYLE so every row above
+    // keeps its number. Unlike SWAP STICKS it is HIDDEN (not shown disabled)
+    // on models with no wide mode -- setWideAvailable below.
+    static const int32_t kWideModeRow = 29;
     static const int32_t kResumeRow = 0;
     static const int32_t kCheatsRow = kItemCount + 1;
     static const int32_t kOptionsRow = kItemCount + 2;
@@ -129,6 +133,39 @@ public:
     // only then.
     void setCStick(bool present) { cstick_ = present; }
     bool cstick() const { return cstick_; }
+    // THE 800PX MODE (issue #1): whether this model can run the top screen in
+    // its wide mode at all (main_3ds.cpp's CFGU check: false on the Old 2DS,
+    // whose panel cannot). When false the row is HIDDEN -- navigation skips it
+    // and the panel never draws it -- unlike SWAP STICKS, which is shown
+    // disabled: a C-Stick is a control the player cannot plug into an Old 3DS,
+    // but wide mode is not a setting that model can ever honour, and a row that
+    // can do nothing here is noise. Default true: a frontend that never says
+    // otherwise has the row (the host tests, and every model but the Old 2DS).
+    void setWideAvailable(bool available) {
+        wideAvailable_ = available;
+        if (!available && selected_ == kWideModeRow) {
+            selected_ = kResumeRow;
+            top_ = 0;
+        }
+    }
+    bool wideAvailable() const { return wideAvailable_; }
+    // Whether a row takes no line in the panel: today only 800PX MODE on a model
+    // with no wide mode, which is hidden outright rather than shown disabled.
+    bool rowHidden(int32_t row) const {
+        return row == kWideModeRow && !wideAvailable_;
+    }
+    // THE PANEL'S WINDOW, as a list of row numbers: starting at `from`, the next
+    // `count` rows that are not hidden, in order, up to the last row; returns how
+    // many were written. A hidden row takes no line, so the window is counted in
+    // VISIBLE rows -- the twelve lines below the title hold twelve settings even
+    // when one of the row numbers between them does not exist on this model, and
+    // the rows after a hidden one move up instead of leaving a blank line.
+    // `from` may itself be a hidden row: it simply does not appear.
+    //
+    // It is a member and public for the same reason the rest of the menu's
+    // arithmetic is testable: draw() and handle() must agree on the window, and a
+    // helper neither of them owns is a second window nobody checks.
+    int32_t visibleRows(int32_t from, int32_t* out, int32_t count) const;
     // The first row the panel shows.
     int32_t top() const { return top_; }
 
@@ -169,9 +206,19 @@ public:
 
 private:
     bool open_ = false;
+    // The next row up or down with the wrap up/down always had, skipping a
+    // hidden row (enhanced_menu.cpp).
+    int32_t stepRow(int32_t row, int32_t dir) const;
+    // The visible row before `row`, or -1 above the first row. stepRow wraps and
+    // this does not: it is the window's scroll, which stops at RESUME.
+    int32_t visibleRowBefore(int32_t row) const;
+    // Move top_ so the selection is inside the window, in visible rows.
+    void followSelection();
+
     int32_t selected_ = kResumeRow;
     int32_t top_ = 0;
     bool cstick_ = false;
+    bool wideAvailable_ = true;
 };
 
 } // namespace mdk

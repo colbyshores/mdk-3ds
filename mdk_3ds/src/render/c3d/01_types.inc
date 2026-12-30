@@ -492,6 +492,32 @@ struct RendererC3D {
     // a full VRAM is one refusal line, not a rebuild attempt every frame.
     bool smoothingRefused = false;
     bool smoothing2x2Refused = false; // 2x2 refused: 2x1 until edgeSmoothing2x2 goes off
+    // THE 800PX MODE (issue #1, render_types.h wideMode, 03_eye.inc
+    // applyDisplayTargets): whether this model can run the top screen wide at
+    // all (the frontend's CFGU check -- the Old 2DS cannot; render.h
+    // mdk_render_set_wide_available; false is the safe default, so a frontend
+    // that never says otherwise simply never goes wide), whether the frame is
+    // running wide now, and whether an entry FAILED -- a VRAM that refused the
+    // wide buffer or a mode that did not take latches until the option is
+    // re-toggled, so a refusal is one line, not a rebuild every frame (the
+    // smoothingRefused pattern above). wideDebounce counts the consecutive
+    // frames the wish and the state disagree, so slider chatter at its detent
+    // cannot rearrange the VRAM every frame. wideSmoothingRefused: the wide
+    // 2x1 was refused (applyWideSmoothing).
+    bool wideAvailable = false;
+    bool wideLive = false;
+    bool wideFailed = false;
+    bool wideSmoothingRefused = false;
+    int wideDebounce = 0;
+    // THE SCOPE IN 2D as the frontend told it (render.h mdk_render_set_scope_mono,
+    // EnhancedToggles::scopeMono). The renderer does not act on this: it is the
+    // answer to "what should the top screen's 3D state be when nothing wide is in
+    // the way", which is what a wide exit restores and a failed wide entry puts
+    // back. gfxSetWide and gfxSet3D write ONE mode variable, so while wide runs the
+    // renderer owns that byte and the level's scope block only records its wish
+    // here (level_3ds.cpp). False is the safe default: stereo, what gfxSet3D(true)
+    // at startup leaves.
+    bool scopeMonoActive = false;
     // The target installEye selected last: the glow pass copies from it.
     C3D_RenderTarget* eyeTarget = nullptr;
 

@@ -993,6 +993,29 @@ void testTheEyePlanFollowsTheSlider() {
     PICA_CHECK(flat.offset[0] == 0.0f && flat.offset[1] == 0.0f);
 }
 
+// THE 800PX MODE'S WISH (issue #1): option on, model able, no latched failure,
+// AND the slider at its bottom -- the slider wins over the option, always. The
+// clamp is eyePlan's, for eyePlan's reason: Mandarine's ~1.34e8 must read as
+// "slider up" (stereo), never as "slider down" (wide), and a NaN reads as the
+// bottom -- the same way it passes eyePlan's clamp.
+void testWideModeWantsTheSliderAtItsBottom() {
+    const bool on = true, avail = true, nofail = false;
+    PICA_CHECK(mdk::pica::wideModeWanted(0.0f, on, avail, nofail));
+    PICA_CHECK(mdk::pica::wideModeWanted(0.02f, on, avail, nofail));  // dead-zone edge
+    PICA_CHECK(!mdk::pica::wideModeWanted(0.03f, on, avail, nofail)); // up: stereo wins
+    PICA_CHECK(!mdk::pica::wideModeWanted(1.0f, on, avail, nofail));
+    // The Mandarine garbage clamps to 1: stereo, not wide.
+    PICA_CHECK(!mdk::pica::wideModeWanted(1.34e8f, on, avail, nofail));
+    // A negative reading clamps to the bottom: wide.
+    PICA_CHECK(mdk::pica::wideModeWanted(-5.0f, on, avail, nofail));
+    // NaN passes the clamp and fails the comparison: reads as the bottom.
+    PICA_CHECK(mdk::pica::wideModeWanted(NAN, on, avail, nofail));
+    // The option, the model and a latched refusal each veto the wish.
+    PICA_CHECK(!mdk::pica::wideModeWanted(0.0f, false, avail, nofail));
+    PICA_CHECK(!mdk::pica::wideModeWanted(0.0f, on, false, nofail));  // Old 2DS
+    PICA_CHECK(!mdk::pica::wideModeWanted(0.0f, on, avail, true));    // refused once
+}
+
 // THE CONVERGENCE (pica::stereoScreenShift, owner 2026-11-27: the 3D "doesn't
 // pop"). The eyes' pictures are slid apart so that the plane `convergence`
 // units out has zero parallax (the panel's surface), nearer things come out of
@@ -3162,6 +3185,7 @@ int runPicaMatrixTests() {
     testNearerFragmentsWinAndFartherOnesLose();
     testTheRealMatrixPutsTheNearPlaneNearest();
     testTheEyePlanFollowsTheSlider();
+    testWideModeWantsTheSliderAtItsBottom();
     testTheConvergence();
     testTheClearColourByteOrder();
     testTheTexelByteOrder();

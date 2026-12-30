@@ -469,11 +469,11 @@ MDK_TEST(EnhancedMenuTogglesInPlace) {
     MDK_CHECK_STR_EQ(mdk::EnhancedMenu::rowLabel(10), "EDGE SMOOTHING");
     MDK_CHECK_STR_EQ(mdk::EnhancedMenu::rowLabel(mdk::EnhancedMenu::kQuitRow), "QUIT");
     // + OPTIONS and MAIN MENU, the C# PauseMenu's rows (package #20a).
-    // 28 settings (MOVIES HALF RATE, package #20c, then TINY DEBRIS, TINY
+    // 29 settings (MOVIES HALF RATE, package #20c, then TINY DEBRIS, TINY
     // ENEMIES, SCOPE IN 2D, SCOPE CLIP, ROUND CAMERAS, 3D DEPTH, 3D SCREEN
-    // DISTANCE, SWAP STICKS and 3D STYLE), RESUME, CHEATS (gap package #21),
-    // OPTIONS, MAIN MENU, QUIT.
-    MDK_CHECK_EQ(mdk::EnhancedMenu::kRowCount, 33);
+    // DISTANCE, SWAP STICKS, 3D STYLE and 800PX MODE), RESUME, CHEATS (gap
+    // package #21), OPTIONS, MAIN MENU, QUIT.
+    MDK_CHECK_EQ(mdk::EnhancedMenu::kRowCount, 34);
     MDK_CHECK_STR_EQ(mdk::EnhancedMenu::rowLabel(mdk::EnhancedMenu::kCheatsRow), "CHEATS");
     // Left/right on RESUME flip nothing.
     mdk::EnhancedMenu::Input left;
@@ -614,13 +614,14 @@ std::string menuValue(int32_t row, const mdk::EnhancedToggles& toggles) {
 MDK_TEST(PauseMenuSlidersStepAndClampChoicesWrap) {
     using Action = mdk::EnhancedMenu::Action;
     using Menu = mdk::EnhancedMenu;
-    MDK_CHECK_EQ(Menu::kItemCount, 28);   // + MOVIES HALF RATE (package #20c), row 19
+    MDK_CHECK_EQ(Menu::kItemCount, 29);   // + MOVIES HALF RATE (package #20c), row 19
                                           // + TINY DEBRIS, row 20; TINY ENEMIES, row 21
                                           // + SCOPE IN 2D, row 22; SCOPE CLIP, row 23
                                           // + ROUND CAMERAS, row 24
                                           // + 3D DEPTH, row 25; 3D SCREEN DISTANCE, 26
                                           // + SWAP STICKS, row 27 (New 3DS only)
                                           // + 3D STYLE, row 28 (issue #2)
+                                          // + 800PX MODE, row 29 (issue #1)
     MDK_CHECK_EQ(Menu::kQuitRow, Menu::kRowCount - 1);
     // The rows after the ten toggles, in order.
     MDK_CHECK_EQ(menuRowOf("30 FPS CAP"), 11);
@@ -931,6 +932,179 @@ MDK_TEST(PauseMenuSlidersStepAndClampChoicesWrap) {
     }
 }
 
+// THE 800PX MODE (issue #1): row 29 -- right after 3D STYLE, which keeps row 28
+// -- is a plain toggle with a config line, OFF by default. On a model with no
+// wide mode (the Old 2DS: EnhancedMenu::setWideAvailable(false)) the row is
+// HIDDEN: navigation skips it both ways, up from RESUME still wraps to QUIT,
+// and a selection sitting on it when it goes hidden lands back on RESUME.
+MDK_TEST(PauseMenuWideModeRow) {
+    using Action = mdk::EnhancedMenu::Action;
+    MDK_CHECK_EQ(mdk::EnhancedMenu::kWideModeRow, 29);
+    MDK_CHECK_STR_EQ(mdk::EnhancedMenu::rowLabel(29), "800PX MODE");
+    MDK_CHECK(mdk::EnhancedMenu::rowItem(29)->kind == mdk::EnhancedMenu::Kind::Toggle);
+    mdk::EnhancedMenu menu;
+    mdk::EnhancedToggles toggles;
+    MDK_CHECK(!toggles.wideMode);           // OFF is the shipped default
+    MDK_CHECK(menu.wideAvailable());        // a quiet frontend keeps the row
+    MDK_CHECK(menuValue(29, toggles) == "OFF");
+    menuSelect(&menu, &toggles, 29);
+    MDK_CHECK_EQ(menu.selected(), 29);
+    mdk::EnhancedMenu::Input confirm;
+    confirm.confirm = true;
+    MDK_CHECK(menu.handle(confirm, &toggles) == Action::Changed);
+    MDK_CHECK(toggles.wideMode);
+    MDK_CHECK(menuValue(29, toggles) == "ON");
+    const std::string text = mdk::writeEnhancedConfig(toggles);
+    MDK_CHECK(text.find("wideMode=1\n") != std::string::npos);
+    mdk::EnhancedToggles back;
+    MDK_CHECK(mdk::parseEnhancedConfig(text.c_str(), &back));
+    MDK_CHECK(back.wideMode);
+    // An older config.ini without the line keeps the default (off).
+    mdk::EnhancedToggles old;
+    MDK_CHECK(mdk::parseEnhancedConfig("stereoStyle=1\n", &old));
+    MDK_CHECK(!old.wideMode);
+
+    // HIDDEN (the Old 2DS): unreachable both ways ...
+    mdk::EnhancedMenu::Input down;
+    down.down = true;
+    mdk::EnhancedMenu::Input up;
+    up.up = true;
+    menu.setWideAvailable(false);
+    MDK_CHECK(!menu.wideAvailable());
+    menu.setOpen(true);
+    menuSelect(&menu, &toggles, 28);
+    MDK_CHECK_EQ(menu.selected(), 28);
+    MDK_CHECK(menu.handle(down, &toggles) == Action::None);
+    MDK_CHECK_EQ(menu.selected(), 30);   // CHEATS: 29 was skipped
+    MDK_CHECK(menu.handle(up, &toggles) == Action::None);
+    MDK_CHECK_EQ(menu.selected(), 28);
+    // ... across the wrap ...
+    menu.setOpen(true);
+    MDK_CHECK(menu.handle(up, &toggles) == Action::None);
+    MDK_CHECK_EQ(menu.selected(), mdk::EnhancedMenu::kQuitRow);
+    // ... and a selection on the row when it goes hidden lands back on RESUME,
+    // so the next A resumes rather than doing nothing on an invisible row.
+    menu.setWideAvailable(true);
+    menu.setOpen(true);
+    menuSelect(&menu, &toggles, 29);
+    menu.setWideAvailable(false);
+    MDK_CHECK_EQ(menu.selected(), mdk::EnhancedMenu::kResumeRow);
+    MDK_CHECK(menu.handle(confirm, &toggles) == Action::Closed);
+}
+
+// Twenty rows do not fit the top screen's twelve: the window follows the
+// selection, both ways and across the wrap.
+MDK_TEST(PauseMenuScrollsToKeepTheSelectionInView) {
+    using Menu = mdk::EnhancedMenu;
+    MDK_CHECK(Menu::kRowCount > Menu::kVisibleRows);
+    Menu menu;
+    mdk::EnhancedToggles toggles;
+    mdk::EnhancedMenu::Input down;
+    down.down = true;
+    mdk::EnhancedMenu::Input up;
+    up.up = true;
+    menu.setOpen(true);
+    MDK_CHECK_EQ(menu.top(), 0);
+    for (int32_t i = 0; i < Menu::kVisibleRows - 1; i++) {
+        menu.handle(down, &toggles);
+    }
+    MDK_CHECK_EQ(menu.selected(), Menu::kVisibleRows - 1);
+    MDK_CHECK_EQ(menu.top(), 0);   // the last visible row, no scroll yet
+    menu.handle(down, &toggles);
+    MDK_CHECK_EQ(menu.selected(), Menu::kVisibleRows);
+    MDK_CHECK_EQ(menu.top(), 1);
+    // Up inside the window does not scroll; up past its top does.
+    menu.handle(up, &toggles);
+    MDK_CHECK_EQ(menu.top(), 1);
+    for (int32_t i = 0; i < Menu::kVisibleRows - 1; i++) {
+        menu.handle(up, &toggles);
+    }
+    MDK_CHECK_EQ(menu.selected(), 0);
+    MDK_CHECK_EQ(menu.top(), 0);
+    // Up from RESUME wraps to QUIT, which is shown as the window's last row.
+    menu.handle(up, &toggles);
+    MDK_CHECK_EQ(menu.selected(), Menu::kQuitRow);
+    MDK_CHECK_EQ(menu.top(), Menu::kRowCount - Menu::kVisibleRows);
+    // ... and down from QUIT back to RESUME, at the top.
+    menu.handle(down, &toggles);
+    MDK_CHECK_EQ(menu.selected(), 0);
+    MDK_CHECK_EQ(menu.top(), 0);
+    // Reopening starts at the top whatever the window was.
+    menu.handle(up, &toggles);
+    menu.setOpen(false);
+    menu.setOpen(true);
+    MDK_CHECK_EQ(menu.top(), 0);
+    MDK_CHECK_EQ(menu.selected(), 0);
+}
+
+// The look dials and the cap in config.ini: today's values by default (the
+// shipped look), written, read back, and a hand-edited value clamped into the
+// slider's range so the file and the menu never disagree.
+MDK_TEST(EnhancedConfigLookDialsRoundTrip) {
+    const mdk::EnhancedToggles shipped;
+    for (int32_t i = 0; i < mdk::kLookDialCount; i++) {
+        const mdk::LookDial& dial = mdk::kLookDials[i];
+        // 100 is the default, inside the range and on the step grid, so the
+        // slider can always come back to the shipped look exactly.
+        MDK_CHECK_EQ(shipped.*(dial.field), 100);
+        MDK_CHECK(dial.lo <= 100 && dial.hi >= 100 && dial.step > 0);
+        MDK_CHECK_EQ((100 - dial.lo) % dial.step, 0);
+        MDK_CHECK_EQ((dial.hi - dial.lo) % dial.step, 0);
+    }
+    const std::string text = mdk::writeEnhancedConfig(shipped);
+    MDK_CHECK(text.find("cap30Fps=0\n") != std::string::npos);
+    MDK_CHECK(text.find("hazeDensity=100\n") != std::string::npos);
+    MDK_CHECK(text.find("glowStrength=100\n") != std::string::npos);
+    MDK_CHECK(text.find("shadowDarkness=100\n") != std::string::npos);
+    MDK_CHECK(text.find("exposure=100\n") != std::string::npos);
+    MDK_CHECK(text.find("tintSaturation=100\n") != std::string::npos);
+    // The 3DS reads config.ini into a 1024-byte buffer (main_3ds.cpp): a file
+    // that outgrew it would lose its last keys -- these -- to the truncation.
+    MDK_CHECK(text.size() < 1023u);
+
+    mdk::EnhancedToggles moved;
+    moved.cap30Fps = true;
+    moved.hazeDensity = 250;
+    moved.glowStrength = 0;
+    moved.shadowDarkness = 60;
+    moved.exposure = 140;
+    moved.tintSaturation = 175;
+    moved.shadowMapSize = 256;
+    moved.shadowMapRefresh = 3;
+    const std::string movedText = mdk::writeEnhancedConfig(moved);
+    MDK_CHECK(movedText.size() < 1023u);
+    mdk::EnhancedToggles back;
+    MDK_CHECK(mdk::parseEnhancedConfig(movedText.c_str(), &back));
+    MDK_CHECK(back.cap30Fps);
+    MDK_CHECK_EQ(back.hazeDensity, 250);
+    MDK_CHECK_EQ(back.glowStrength, 0);
+    MDK_CHECK_EQ(back.shadowDarkness, 60);
+    MDK_CHECK_EQ(back.exposure, 140);
+    MDK_CHECK_EQ(back.tintSaturation, 175);
+    MDK_CHECK_EQ(back.shadowMapSize, 256);
+    MDK_CHECK_EQ(back.shadowMapRefresh, 3);
+    MDK_CHECK(mdk::writeEnhancedConfig(back) == movedText);
+
+    // Hand edits: clamped into range; junk leaves the value alone.
+    mdk::EnhancedToggles edited;
+    MDK_CHECK(mdk::parseEnhancedConfig("hazeDensity=9999\nexposure = 10\r\n"
+                                       "shadowDarkness=250\nglowStrength=abc\n"
+                                       "tintSaturation=-5\ncap30Fps=on\n",
+                                       &edited));
+    MDK_CHECK_EQ(edited.hazeDensity, 400);
+    MDK_CHECK_EQ(edited.exposure, 50);
+    MDK_CHECK_EQ(edited.shadowDarkness, 100);
+    MDK_CHECK_EQ(edited.glowStrength, 100);
+    MDK_CHECK_EQ(edited.tintSaturation, 100);   // not a whole number: ignored
+    MDK_CHECK(edited.cap30Fps);
+    // An old file without the new keys keeps the shipped look.
+    mdk::EnhancedToggles old;
+    MDK_CHECK(mdk::parseEnhancedConfig("enableHaze=1\nshadowMapSize=0\n", &old));
+    MDK_CHECK(!old.cap30Fps && old.hazeDensity == 100 && old.exposure == 100);
+}
+
+// Every character the pause menu draws has a glyph in FONTSML: a missing one is
+// drawn as a space, which would turn "125%" into "125 " with nothing failing.
 MDK_TEST(PauseMenuTextHasGlyphs) {
     std::vector<uint8_t> ftiBytes;
     MDK_CHECK(readDataFile("MISC/MDKFONT.FTI", &ftiBytes));

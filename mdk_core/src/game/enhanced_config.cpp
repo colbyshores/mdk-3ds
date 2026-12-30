@@ -206,6 +206,8 @@ void applyLine(const char* begin, const char* end, EnhancedToggles* toggles) {
         toggles->sniperRoundCams = value;
     } else if (keyIs(begin, keyEnd, "swapSticks")) {
         toggles->swapSticks = value;
+    } else if (keyIs(begin, keyEnd, "wideMode")) {
+        toggles->wideMode = value;
     }
 }
 
@@ -276,6 +278,8 @@ std::string writeEnhancedConfig(const EnhancedToggles& toggles) {
     // 3DS: the 3D style, 0 = CLASSIC, 1 = DEEP, the default (render_types.h).
     snprintf(size, sizeof(size), "stereoStyle=%d\n", (int)toggles.stereoStyle);
     out.append(size);
+    // 3DS: the 400x240 wide top screen while the 3D slider is down (render_types.h).
+    appendToggle(&out, "wideMode", toggles.wideMode);
     // 3DS: debris this many pixels or smaller is not drawn, 0 = off (render_types.h).
     snprintf(size, sizeof(size), "tinyDebrisPixels=%d\n", (int)toggles.tinyDebrisPixels);
     out.append(size);

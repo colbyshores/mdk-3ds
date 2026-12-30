@@ -130,6 +130,30 @@ void mdk_render_set_enhanced_toggles(MdkRenderer r, const mdk::EnhancedToggles* 
 // the next frame's begin; a null renderer or settings is a safe no-op.
 void mdk_render_set_stereo(MdkRenderer r, const mdk::StereoSettings* stereo);
 
+// 3DS: THE 800PX MODE (issue #1, render_types.h wideMode). The frontend tells
+// the renderer whether this model can run the top screen in its 400x240 WIDE
+// mode at all -- false on the Old 2DS, whose panel cannot (main_3ds.cpp's
+// CFGU check) -- and a wide wish on a model that cannot do it then simply
+// never takes: the narrow pair is drawn, always. The Linux backend has no
+// wide mode: the setter is a no-op and the query answers false.
+void mdk_render_set_wide_available(MdkRenderer r, bool available);
+
+// Whether the frame is running wide right now (option on, slider at its
+// bottom, entry succeeded). The frontend asks before it changes the top
+// screen's 3D state on its own -- the sniper scope's mono toggle
+// (level_3ds.cpp) must not fight the wide mode over gfxSet3D.
+bool mdk_render_wide_live(MdkRenderer r);
+
+// 3DS: THE SCOPE IN 2D (EnhancedToggles::scopeMono) as the renderer knows it.
+// The sniper's mono toggle and the 800px mode both write the ONE top-screen
+// mode variable (gfxSetWide and gfxSet3D share it), so the renderer has to know
+// what the scope wants even while wide owns the byte: it is what a wide exit
+// restores, and what a failed wide entry puts back. The frontend calls it every
+// frame with the scope's wish, wide or not -- a plain store, read at the next
+// wide entry or exit, never at the frame boundary. The Linux backend has no
+// top-screen mode: the setter is a no-op.
+void mdk_render_set_scope_mono(MdkRenderer r, bool active);
+
 // Destroy a renderer created by mdk_render_create. nullptr is a safe no-op.
 void mdk_render_destroy(MdkRenderer r);
 

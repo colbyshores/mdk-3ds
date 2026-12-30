@@ -54,7 +54,17 @@ void mdk_render_set_enhanced_toggles(MdkRenderer rr, const mdk::EnhancedToggles*
     if (hdBackOn) {
         r->hdFreeOriginals = true;
     }
+    const bool wideBackOn = !r->toggles.wideMode && toggles->wideMode;
     r->toggles = *toggles;
+    // THE 800PX MODE RE-TOGGLED ON (the pause menu): a latched refusal was the
+    // last attempt's -- VRAM that has since freed, a smoothing refusal that was
+    // the old layout's. The debounce restarts too, so the entry waits its
+    // frames like any other wish (03_eye.inc).
+    if (wideBackOn) {
+        r->wideFailed = false;
+        r->wideSmoothingRefused = false;
+        r->wideDebounce = 0;
+    }
     // THE TOGGLE BACK ON, BETWEEN FRAMES (the pause menu, before its hold): the
     // HD-off stretch's originals go NOW, not once their copies are resident, or
     // the set is read while both are in the linear heap (measured on the Old 3DS
@@ -82,6 +92,54 @@ void mdk_render_set_stereo(MdkRenderer rr, const mdk::StereoSettings* stereo) {
     }
     r->eyeSeparation = stereo->separation;
     r->eyeConvergence = stereo->convergence;
+}
+
+// THE 800PX MODE's model gate (render.h): the frontend's CFGU check -- the Old
+// 2DS has no wide mode, and a wish on a model that cannot do it must never be
+// tried (pica::wideModeWanted reads this at every frame boundary). Plain store,
+// like the stereo pair above: applyDisplayTargets reads it outside the frame.
+//
+// A STORE AND NOTHING MORE, on purpose. This is a void seam the frontend may
+// call anywhere, including between mdk_render_begin_frame and its end, and an
+// entry or exit there would delete render targets inside the frame --
+// C3D_RenderTargetDelete waits on the queue and breaks mid-frame, and the wide
+// path would leave the frame drawing into a target it had already freed. So a
+// model that turns out not to be able to do wide while a wide frame is live
+// simply stops being a wish: wideModeWanted folds `available` in, the wish and
+// the state then disagree, and applyDisplayTargets performs the exit at the
+// next frame boundary, through the same debounce as any other change of wish.
+void mdk_render_set_wide_available(MdkRenderer rr, bool available) {
+    RendererC3D* r = asC3d(rr);
+    if (!r) {
+        return;
+    }
+    if (r->wideAvailable == available) {
+        return;
+    }
+    r->wideAvailable = available;
+    // The wish changed, so the frames the old one held do not count.
+    r->wideDebounce = 0;
+}
+
+// Whether the frame is running wide (render.h): the sniper scope's mono toggle
+// asks this before it touches gfxSet3D itself (level_3ds.cpp), so the scope
+// and the wide mode never fight over the one mode variable.
+bool mdk_render_wide_live(MdkRenderer rr) {
+    RendererC3D* r = asC3d(rr);
+    return r && r->wideLive;
+}
+
+// THE SCOPE IN 2D, as the renderer keeps it (render.h). A store, wide or not:
+// while wide runs the renderer owns the mode byte and the level only records
+// the wish, so enterWide can put the mode back exactly as it found it and
+// exitWide can leave the mode the scope asked for instead of forcing stereo
+// over a sniper's scope (03_eye.inc).
+void mdk_render_set_scope_mono(MdkRenderer rr, bool active) {
+    RendererC3D* r = asC3d(rr);
+    if (!r) {
+        return;
+    }
+    r->scopeMonoActive = active;
 }
 
 // THE 30 FPS CAP (Enhanced Mode cap30Fps): citro3d's OWN frame pacing, not a

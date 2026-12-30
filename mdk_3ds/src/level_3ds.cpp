@@ -167,6 +167,7 @@ mdk::LevelEnd runLevel3ds(mdk::LevelLoop3ds& loop) {
     uint32_t& frame = loop.frame;
     uint32_t& steps = loop.steps;
     const bool isNew3ds = loop.isNew3ds;
+    const bool wideScreen = loop.wideScreen;
     mdk::EnhancedToggles& enhancedToggles = loop.enhancedToggles;
     mdk::ControlBindings& controls = loop.controls;
     mdk::RunState& run = loop.run;
@@ -1145,6 +1146,10 @@ mdk::LevelEnd runLevel3ds(mdk::LevelLoop3ds& loop) {
     u32 prevHeld = 0;  // last frame's held mask; the menu reads edges
     // SWAP STICKS is a New 3DS's row only; the Old 3DS shows it disabled.
     menu.setCStick(isNew3ds);
+    // THE 800PX MODE (issue #1): the row is HIDDEN on a model with no wide mode
+    // (the Old 2DS -- main_3ds.cpp's CFGU check). The renderer got the same
+    // answer before the first frame; menu and renderer must agree.
+    menu.setWideAvailable(wideScreen);
     // The run toggle's edges start from "everything held": the main menu and the
     // fall poll HID without input3dsRun, so a ZL or SELECT still held from there
     // is not a press on the level's first frame; a button up there clears itself.
@@ -2376,10 +2381,28 @@ mdk::LevelEnd runLevel3ds(mdk::LevelLoop3ds& loop) {
         // parallax barrier goes off, so the renderer plans one eye (it reads
         // gfxIs3D) and the panel shows it to both; back on when the scope drops.
         {
-            const bool wantMono =
-                enhancedToggles.scopeMono && playerReady && player.sniping() && !strikeFrame;
+            // The renderer is told the wish EVERY frame, wide or not (render.h
+            // mdk_render_set_scope_mono). While the 800px mode is live this block
+            // writes no byte -- wide owns the ONE top-screen mode variable
+            // (gfxSetWide and gfxSet3D share it, 03_eye.inc) and gfxSet3D mid-wide
+            // switches wide back off -- but the wide exit and a failed wide entry
+            // restore what the renderer was last told, and told nothing they would
+            // restore stereo over a raised rifle. The renderer's copy is therefore
+            // live state, not a hint, and it is updated on the same frame the wish
+            // changes, including the frames spent wide.
+            const bool wideNow = mdk_render_wide_live(renderer);
+            const bool wantMono = enhancedToggles.scopeMono && playerReady &&
+                                  player.sniping() && !strikeFrame;
+            mdk_render_set_scope_mono(renderer, wantMono);
             if (wantMono != scopeMonoOn) {
-                gfxSet3D(!wantMono);
+                // The byte itself, and only while narrow. scopeMonoOn follows the
+                // wish either way, so the frame wide ends re-applies the scope's
+                // mono through this same edge -- the renderer's wide exit already
+                // left the panel in the mode the wish asked for, so there is no
+                // one-frame stereo flash through the scope to clean up.
+                if (!wideNow) {
+                    gfxSet3D(!wantMono);
+                }
                 scopeMonoOn = wantMono;
             }
         }
@@ -3115,11 +3138,18 @@ mdk::LevelEnd runLevel3ds(mdk::LevelLoop3ds& loop) {
     // 2. The sound: the music's voices, then the output (the DSP worker joined and
     //    its bank pins given back WHILE the bank is alive; the software sink's ndsp
     //    channel), then the runtime and its mixer. The next level opens them again.
-    // The scope in 2D does not outlive the level: the barrier back on.
-    if (scopeMonoOn) {
+    // The scope in 2D does not outlive the level: the barrier back on -- unless
+    // the 800px mode is live (issue #1): wide owns the one mode variable while
+    // it runs, its own exit restores the mode the renderer was told about, and
+    // touching gfxSet3D now would leave the renderer wide on a stereo panel.
+    // The renderer's copy of the wish goes with the level either way: the next
+    // level's first frames have no rifle up, and a wish left true would make a
+    // later wide exit leave the panel in 2D nobody asked for.
+    if (scopeMonoOn && !mdk_render_wide_live(renderer)) {
         gfxSet3D(true);
         scopeMonoOn = false;
     }
+    mdk_render_set_scope_mono(renderer, false);
     music.reset();
     mdk::log3dsPrintf("audio: level end: %d sound(s) decoded on main during play (%lld samples); "
                       "%d before the loop (load, first spawn)",

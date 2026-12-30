@@ -530,6 +530,11 @@ void testConsoleStereo() {
     MENU_CHECK(strcmp(EnhancedMenu::rowLabel(27), "SWAP STICKS") == 0);
     MENU_CHECK(strcmp(EnhancedMenu::rowLabel(28), "3D STYLE") == 0);
     MENU_CHECK(EnhancedMenu::rowItem(28)->kind == EnhancedMenu::Kind::Choice);
+    // THE 800PX MODE row (issue #1) is the last setting row, right after 3D
+    // STYLE: a toggle, hidden on models with no wide mode (its navigation and
+    // config line are pinned in tests/formats lighting_tests).
+    MENU_CHECK(strcmp(EnhancedMenu::rowLabel(29), "800PX MODE") == 0);
+    MENU_CHECK(EnhancedMenu::rowItem(29)->kind == EnhancedMenu::Kind::Toggle);
     MENU_CHECK(EnhancedMenu::rowItem(depthRow)->kind == EnhancedMenu::Kind::Setting);
 
     EnhancedToggles toggles;

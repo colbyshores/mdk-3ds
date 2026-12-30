@@ -47,7 +47,7 @@ const char* const kStereoStyleLabels[] = {"DEEP", "CLASSIC"};
 // file's order (SPEC.md 7.9's flag order), the frame cap, the look dials
 // (kLookDials' order), the shadow map's two choices, then the movies' rate,
 // the 3DS draw culls and scope rows, the two stereo rows, SWAP STICKS (27),
-// and the 3D STYLE (28) last.
+// the 3D STYLE (28) and 800PX MODE (29) last.
 // Constant-initialised (addresses only), so no static-initialisation order is
 // involved.
 const Item kItems[EnhancedMenu::kItemCount] = {
@@ -118,11 +118,22 @@ const Item kItems[EnhancedMenu::kItemCount] = {
     // the frame's pair.
     {"3D STYLE", Kind::Choice, nullptr, nullptr, &EnhancedToggles::stereoStyle,
      kStereoStyles, kStereoStyleLabels, 2, nullptr},
+    // THE 800PX MODE (issue #1, owner 2026-12-29), last so the rows above keep
+    // their numbers: with the 3D slider all the way down the top screen runs
+    // its 400x240 WIDE mode -- the picture across 800 physical columns,
+    // half-width pixels, one mono target -- instead of the narrow stereo pair.
+    // Hidden on models with no wide mode (EnhancedMenu::setWideAvailable); the
+    // slider still wins over the option either way. render_types.h wideMode;
+    // the renderer's entry is c3d/03_eye.inc applyDisplayTargets.
+    {"800PX MODE", Kind::Toggle, &EnhancedToggles::wideMode, nullptr, nullptr, nullptr,
+     nullptr, 0, nullptr},
 };
-static_assert(EnhancedMenu::kSwapSticksRow == EnhancedMenu::kItemCount - 1,
-              "SWAP STICKS keeps its row: 3D STYLE was appended after it");
-static_assert(EnhancedMenu::kStereoStyleRow == EnhancedMenu::kItemCount,
-              "3D STYLE is the last setting row");
+static_assert(EnhancedMenu::kSwapSticksRow == EnhancedMenu::kItemCount - 2,
+              "SWAP STICKS keeps its row: 3D STYLE and 800PX MODE were appended after it");
+static_assert(EnhancedMenu::kStereoStyleRow == EnhancedMenu::kItemCount - 1,
+              "3D STYLE keeps its row: 800PX MODE was appended after it");
+static_assert(EnhancedMenu::kWideModeRow == EnhancedMenu::kItemCount,
+              "800PX MODE is the last setting row");
 
 bool isItemRow(int32_t row) {
     return row > EnhancedMenu::kResumeRow && row <= EnhancedMenu::kItemCount;
@@ -314,6 +325,76 @@ void EnhancedMenu::rowValue(int32_t row, const EnhancedToggles& toggles, char* o
     }
 }
 
+// The next row up or down: the same wrap up/down always had (up from RESUME is
+// QUIT), plus skipping a hidden row -- the 800PX MODE row on a model with no
+// wide mode, which must be unreachable, not merely inert. One hidden row at
+// most sits next in line, so one recursive step lands on a visible row.
+int32_t EnhancedMenu::stepRow(int32_t row, int32_t dir) const {
+    int32_t next = row + dir;
+    if (next < 0) {
+        next = kRowCount - 1;
+    } else if (next >= kRowCount) {
+        next = 0;
+    }
+    if (rowHidden(next)) {
+        return stepRow(next, dir);
+    }
+    return next;
+}
+
+// The panel's window, as row numbers (enhanced_menu.h): the next `count` rows
+// from `from` that are not hidden. draw() and followSelection() both read it, so
+// the lines the panel draws and the scroll that keeps the selection on one of
+// them cannot drift apart.
+int32_t EnhancedMenu::visibleRows(int32_t from, int32_t* out, int32_t count) const {
+    if (!out || count <= 0) {
+        return 0;
+    }
+    int32_t n = 0;
+    for (int32_t row = from < 0 ? 0 : from; row < kRowCount && n < count; row++) {
+        if (rowHidden(row)) {
+            continue;
+        }
+        out[n++] = row;
+    }
+    return n;
+}
+
+// The visible row before `row`, or -1 above the first row. stepRow wraps; this
+// is the window's scroll, and the window does not wrap with the selection.
+int32_t EnhancedMenu::visibleRowBefore(int32_t row) const {
+    for (int32_t candidate = row - 1; candidate >= 0; candidate--) {
+        if (!rowHidden(candidate)) {
+            return candidate;
+        }
+    }
+    return -1;
+}
+
+// The window follows the selection, in VISIBLE rows: up when it has gone above
+// the window, and down far enough that the selection is the window's last line.
+// The old arithmetic was numeric (selected_ - kVisibleRows + 1), which counted a
+// hidden row as a line: on an Old 2DS it scrolled one row too few and left the
+// selection below the panel's last line, or left the window one line short.
+void EnhancedMenu::followSelection() {
+    if (selected_ < top_) {
+        top_ = selected_;
+        return;
+    }
+    int32_t rows[kVisibleRows];
+    const int32_t shown = visibleRows(top_, rows, kVisibleRows);
+    for (int32_t i = 0; i < shown; i++) {
+        if (rows[i] == selected_) {
+            return;   // already on a line of the window
+        }
+    }
+    int32_t row = selected_;
+    for (int32_t i = 1; i < kVisibleRows && row > 0; i++) {
+        row = visibleRowBefore(row);
+    }
+    top_ = row < 0 ? 0 : row;
+}
+
 EnhancedMenu::Action EnhancedMenu::handle(const Input& input, EnhancedToggles* toggles,
                                           GameSettings* settings) {
     if (!open_ || !toggles) {
@@ -326,17 +407,13 @@ EnhancedMenu::Action EnhancedMenu::handle(const Input& input, EnhancedToggles* t
     // Up and down wrap: up from RESUME is QUIT, so QUIT is two presses away
     // from where the menu opens (up, then A) and never one.
     if (input.up) {
-        selected_ = selected_ > 0 ? selected_ - 1 : kRowCount - 1;
+        selected_ = stepRow(selected_, -1);
     }
     if (input.down) {
-        selected_ = selected_ < kRowCount - 1 ? selected_ + 1 : 0;
+        selected_ = stepRow(selected_, +1);
     }
-    // The window follows the selection.
-    if (selected_ < top_) {
-        top_ = selected_;
-    } else if (selected_ >= top_ + kVisibleRows) {
-        top_ = selected_ - kVisibleRows + 1;
-    }
+    // The window follows the selection (visible rows, not row numbers).
+    followSelection();
     if (input.confirm && selected_ == kResumeRow) {
         open_ = false;
         return Action::Closed;
@@ -359,6 +436,11 @@ EnhancedMenu::Action EnhancedMenu::handle(const Input& input, EnhancedToggles* t
     }
     // SWAP STICKS without a C-Stick: shown, never changed.
     if (selected_ == kSwapSticksRow && !cstick_) {
+        return Action::None;
+    }
+    // A hidden row is unreachable through stepRow; this also covers a selection
+    // that was on it before the row went hidden.
+    if (selected_ == kWideModeRow && !wideAvailable_) {
         return Action::None;
     }
     if (item->kind == Kind::Toggle) {
@@ -414,9 +496,19 @@ void EnhancedMenu::draw(MdkRenderer renderer, FontView& big, FontView& small,
     const float titleX = px + (kPanelW - (float)big.width(title)) * 0.5f;
     big.draw(renderer, title, titleX, py + 34.0f, 1.0f, kTitle);
 
-    const int32_t end = top_ + kVisibleRows < kRowCount ? top_ + kVisibleRows : kRowCount;
-    for (int32_t row = top_; row < end; row++) {
-        const float baseline = py + 62.0f + (float)(row - top_) * 22.0f;
+    // The window holds kVisibleRows LINES, counted in VISIBLE rows
+    // (EnhancedMenu::visibleRows): a hidden row (800PX MODE on a model without
+    // wide mode) takes no line, so the rows below it move up into its place. The
+    // window used to be the next kVisibleRows ROW NUMBERS, which on an Old 2DS
+    // drew eleven settings and left the panel's twelfth line empty whenever the
+    // hidden row sat inside it. `lastShown` drives the down-arrow: a row below
+    // the window exists when the last row drawn was not the last row.
+    int32_t rows[kVisibleRows];
+    const int32_t shown = visibleRows(top_, rows, kVisibleRows);
+    const int32_t lastShown = shown > 0 ? rows[shown - 1] : top_;
+    for (int32_t i = 0; i < shown; i++) {
+        const int32_t row = rows[i];
+        const float baseline = py + 62.0f + (float)i * 22.0f;
         const bool isSelected = row == selected_;
         if (isSelected) {
             small.draw(renderer, ">", px + 14.0f, baseline, 1.5f, kMark);
@@ -447,7 +539,7 @@ void EnhancedMenu::draw(MdkRenderer renderer, FontView& big, FontView& small,
     if (top_ > 0) {
         fillArrow(renderer, px + kPanelW - 18.0f, py + 46.0f, 10.0f, 6.0f, true, kMark);
     }
-    if (end < kRowCount) {
+    if (lastShown + 1 < kRowCount) {
         fillArrow(renderer, px + kPanelW - 18.0f, py + kPanelH - 28.0f, 10.0f, 6.0f, false,
                   kMark);
     }

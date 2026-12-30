@@ -372,7 +372,15 @@ static void drawSceneInsets(RendererC3D* r) {
 // the growth adds lie under the opaque frame around the windows. One split (the
 // eye's commands run before the copy) and one copy per inset in the GX queue.
 static void copyInsetsToSecondEye(RendererC3D* r) {
-    if (r->sceneInsetCount <= 0 || r->eyes.passes < 2 || r->preparedGlowAt <= 0) {
+    // `!r->targetRight` is the same belt as the eye loop's (03_frame.inc): the
+    // wide frame has one target and no second eye to copy into, and the copy
+    // below reads both targets' buffers directly. eyePlan says one pass when the
+    // panel is mono, but this is raw pointer arithmetic on the two buffers, and
+    // if the plan and the targets ever disagree the result is a crash rather
+    // than a wrong pixel. Narrow always has the right target, so nothing here
+    // changes.
+    if (r->sceneInsetCount <= 0 || r->eyes.passes < 2 || !r->targetRight ||
+        r->preparedGlowAt <= 0) {
         return;
     }
     frameSplit(r);

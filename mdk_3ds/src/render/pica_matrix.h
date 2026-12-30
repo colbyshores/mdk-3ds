@@ -864,6 +864,27 @@ struct EyePlan {
 // renderer_c3d.cpp cannot be compiled on this host.
 EyePlan eyePlan(float slider, float separation, float convergence);
 
+// Whether this frame wants the WIDE top screen (issue #1, render_types.h
+// wideMode, c3d/03_eye.inc): the option is on, the model can do wide
+// (main_3ds.cpp's CFGU check -- the Old 2DS cannot), the renderer has not
+// latched a failed entry (`failed`), and the physical 3D slider is at its
+// bottom. The slider wins over the option: slider up is stereo, always.
+//
+// THE CLAMP IS LOAD-BEARING, for the same reason eyePlan's is: Mandarine's
+// osGet3DSliderState() returns a garbage ~1.34e8 when it does not model the
+// slider, and that must not read as "slider down" any more than it reads as a
+// huge eye separation. A NaN passes the clamp and fails the comparison, which
+// reads as slider-down: a host that answers NaN gets the mono wide picture,
+// not a black stereo pair.
+//
+// 0.02 is the slider's bottom dead zone -- the console switches the panel to
+// mono just above the absolute stop, so a slider resting in its detent asks
+// for mono without being forced to the very end of its travel.
+//
+// It lives here for the usual reason: this decides which render targets the
+// frame gets, and renderer_c3d.cpp cannot be compiled on this host.
+bool wideModeWanted(float rawSlider, bool enabled, bool available, bool failed);
+
 // ---------------------------------------------------------------------------
 // THE HAZE (Enhanced Mode, SPEC.md 7.9 `enableHaze`): the PC's
 //

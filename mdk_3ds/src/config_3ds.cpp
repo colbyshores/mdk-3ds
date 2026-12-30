@@ -71,12 +71,13 @@ void loadConfig3ds(EnhancedToggles* toggles) {
     }
     if (read && mdk::parseEnhancedConfig(configText, toggles)) {
         mdk::log3dsPrintf("config: sdmc:/3ds/mdk/config.ini loaded (game: master=%d music=%d "
-                          "effects=%d filter=%d difficulty=%s gore=%d style=%d "
+                          "effects=%d filter=%d difficulty=%s gore=%d style=%d wide=%d "
                           "stereo=%.2f/%.1f)",
                           (int)mdk::g_gameSettings.masterVolume, (int)mdk::g_gameSettings.musicVolume,
                           (int)mdk::g_gameSettings.effectsVolume, (int)mdk::g_gameSettings.musicFilter,
                           mdk::GameSettings::difficultyName(mdk::g_gameSettings.difficulty),
                           (int)mdk::g_gameSettings.gore, (int)toggles->stereoStyle,
+                          (int)toggles->wideMode,
                           (double)mdk::g_gameSettings.stereoSeparation,
                           (double)mdk::g_gameSettings.stereoConvergence);
     } else {
@@ -216,7 +217,7 @@ void saveToggles3ds(const EnhancedToggles& toggles) {
                       "glow=%d filtering=%d mipmaps=%d hd=%d lighting=%d smoothing=%d "
                       "cap30=%d hazeDensity=%d glowStrength=%d shadowDarkness=%d "
                       "exposure=%d tintSaturation=%d shadowMapSize=%d "
-                      "shadowMapRefresh=%d style=%d stereo=%.2f/%.1f (saved=%d)",
+                      "shadowMapRefresh=%d style=%d wide=%d stereo=%.2f/%.1f (saved=%d)",
                       (int)toggles.enableSkyShadows,
                       (int)toggles.enableFragmentLights,
                       (int)toggles.enableHaze,
@@ -236,6 +237,7 @@ void saveToggles3ds(const EnhancedToggles& toggles) {
                       (int)toggles.shadowMapSize,
                       (int)toggles.shadowMapRefresh,
                       (int)toggles.stereoStyle,
+                      (int)toggles.wideMode,
                       (double)mdk::g_gameSettings.stereoSeparation,
                       (double)mdk::g_gameSettings.stereoConvergence, (int)saved);
 }

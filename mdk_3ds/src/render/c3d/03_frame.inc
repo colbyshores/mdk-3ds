@@ -39,10 +39,13 @@ void mdk_render_begin_frame(MdkRenderer rr, const MdkFrameParams* params) {
     if (r->inFrame) return;   // a begin without an end is a bug, not a re-entry
     r->queueBack = false;
 
-    // EDGE SMOOTHING follows its toggle here, OUTSIDE the frame: the rebuild
-    // deletes the eye targets, and C3D_RenderTargetDelete waits for the GPU queue
-    // first (and breaks inside a frame), so nothing in flight still reads them.
-    applyEdgeSmoothing(r);
+    // THE DISPLAY MODE and EDGE SMOOTHING follow their settings here, OUTSIDE
+    // the frame: both rebuilds delete render targets, and C3D_RenderTargetDelete
+    // waits for the GPU queue first (and breaks inside a frame), so nothing in
+    // flight still reads them. applyDisplayTargets decides wide-vs-narrow first
+    // (the 800px mode, issue #1) and then the smoothing scale of whichever mode
+    // the frame runs in (03_eye.inc).
+    applyDisplayTargets(r);
     // A changed shadowMapSize (config.ini; the menu has no row for it) remakes
     // the map, here, between frames: the next frame that casts makes it at the
     // new size. Against the size ASKED for when the map was made (or refused),
@@ -185,9 +188,21 @@ void mdk_render_begin_frame(MdkRenderer rr, const MdkFrameParams* params) {
     // eye and the mono skip are pica::eyePlan, which a host test pins.
 
     // With the parallax barrier off (gfxSet3D(false): the frontend's scope in
-    // 2D, EnhancedToggles::scopeMono) the panel shows the left buffer alone,
+    // 2D, EnhancedToggles::scopeMono -- or the 800px wide mode, which turns 3D
+    // off on the way in, 03_eye.inc) the panel shows the left buffer alone,
     // so the frame is planned as with the slider closed: one eye, no offset.
-    const float slider = gfxIs3D() ? (float)osGet3DSliderState() : 0.0f;
+    //
+    // A frame with NO RIGHT TARGET is planned the same way, whatever the slider
+    // byte says: the 800px wide mode has one mono buffer (buildWideTarget), and a
+    // two-pass plan would replay the whole queue into a null target. The wide mode
+    // already puts the byte down itself (enterWide's gfxSet3D(false)) and the
+    // narrow pair is built all-or-nothing (buildEyeTargets), so this half of the
+    // condition is the guard against a plan that disagrees with the targets, not
+    // the path either mode normally takes. It is HERE, where the plan is made, and
+    // not at the replay loop: that loop's bound is eyePlan's own count used
+    // unchanged, which c3d_frame_test.sh pins, and narrowing it there is exactly
+    // the defect that pin exists to catch.
+    const float slider = (gfxIs3D() && r->targetRight) ? (float)osGet3DSliderState() : 0.0f;
     r->eyes = mdk::pica::eyePlan(slider, r->eyeSeparation, r->eyeConvergence);
 
     // Both eye buffers are cleared here, whether or not both get drawn: a buffer
@@ -219,7 +234,9 @@ void mdk_render_begin_frame(MdkRenderer rr, const MdkFrameParams* params) {
     // just filled above and filled again before the right eye draws (installEye),
     // so only its colour is cleared here: a third 1.5 MB depth fill is wasted fill
     // bandwidth on the Old 3DS. (Under Keep there is then nothing to clear on it.)
-    if (!(keepColour && r->targetsShareDepth)) {
+    // In the 800px wide mode there is no right target at all (buildWideTarget):
+    // one mono buffer, one clear.
+    if (r->targetRight && !(keepColour && r->targetsShareDepth)) {
         C3D_RenderTargetClear(r->targetRight,
                               keepColour ? C3D_CLEAR_DEPTH
                                          : (r->targetsShareDepth ? C3D_CLEAR_COLOR : C3D_CLEAR_ALL),
@@ -263,10 +280,22 @@ void mdk_render_begin_frame(MdkRenderer rr, const MdkFrameParams* params) {
     // the PC's post pass does; a session whose glow memory failed stays off.
     // Billboards by default (the owner's 2026-11-18 decision); the PC's bloom,
     // ported, with config glowBloom.
+    // THE BLOOM IS A NARROW-MODE PATH: it blurs the full eye target and its
+    // final copy rides the scale-2 averaging (06_glow.inc), which the wide
+    // target's along-the-lines 2x1 is not -- a wide frame leaves the bloom off
+    // (enterWide says so once when it was asked for). What it does NOT leave off
+    // is the GLOW: killing the bloom and the billboards together meant a wide
+    // frame with glowBloom on showed no glow at all, which is neither the option
+    // the player set nor what the narrow frame shows. So the wide frame takes
+    // the billboards path -- the same halos, drawn into the eye target like any
+    // other draw (06_glow_billboards.inc: world-space quads through the eye's own
+    // matrix and the target's own viewport, so the wide buffer needs nothing of
+    // its own) -- and the option keeps its value: come the slider up, the bloom
+    // is back exactly where it was.
     r->glowLive = r->toggles.enableGlowBillboards && r->toggles.glowBloom &&
-                  r->lighting.enabled && !r->glowRefused;
-    r->billboardsLive = r->toggles.enableGlowBillboards && !r->toggles.glowBloom &&
-                        r->lighting.enabled;
+                  r->lighting.enabled && !r->glowRefused && !r->wideLive;
+    r->billboardsLive = r->toggles.enableGlowBillboards &&
+                        (!r->toggles.glowBloom || r->wideLive) && r->lighting.enabled;
     r->billboardsDrawn = 0;
     // Resolve the queue once for both eyes (STEREO-REPLAY analogue,
     // 06_queue.inc prepareQueue): the eye loop below only culls, composes
@@ -277,6 +306,11 @@ void mdk_render_begin_frame(MdkRenderer rr, const MdkFrameParams* params) {
         prepareQueue(r);
     }
     for (int eye = 0; eye < r->eyes.passes; eye++) {
+        // The ternary picks the eye's own target, and the false branch is only
+        // ever reached with a real right target: a frame that has none is planned
+        // mono by THE EYE PLAN above, so this loop never runs a second pass there.
+        // Narrow is exactly what it was. installEye itself falls back to the
+        // left target if a state desync ever hands it a null right target.
         installEye(r, eye == 0 ? r->targetLeft : r->targetRight, r->eyes.offset[eye]);
         replayQueue(r);
         // The canvas's own width, because the canary is drawn in the canvas's own

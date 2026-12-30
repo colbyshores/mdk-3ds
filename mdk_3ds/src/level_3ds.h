@@ -41,6 +41,9 @@ struct LevelLoop3ds {
     uint32_t& frame;               // the session's frame and step counters
     uint32_t& steps;
     bool isNew3ds;
+    // THE 800PX MODE (issue #1): main_3ds.cpp's CFGU check -- false on the Old
+    // 2DS, whose panel has no wide mode. The pause menu hides the row with it.
+    bool wideScreen;
     EnhancedToggles& enhancedToggles;
     ControlBindings& controls;
     RunState& run;

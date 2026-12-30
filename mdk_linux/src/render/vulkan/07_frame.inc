@@ -342,6 +342,27 @@ void mdk_render_set_stereo(MdkRenderer rr, const mdk::StereoSettings* stereo) {
     r->stereo.convergence = stereo->convergence;
 }
 
+// The 3DS's 800px wide mode (render.h): there is no wide mode here, so the
+// setter is a no-op and the query always answers false -- the shared frontend
+// code's wide checks compile on both targets and fold to "never" on this one.
+void mdk_render_set_wide_available(MdkRenderer rr, bool available) {
+    (void)rr;
+    (void)available;
+}
+
+bool mdk_render_wide_live(MdkRenderer rr) {
+    (void)rr;
+    return false;
+}
+
+// The 3DS's scope-in-2D (render.h): there is no top-screen mode byte here, so
+// the setter is a no-op and the shared frontend's scope check compiles on both
+// targets and folds to "nothing to remember" on this one.
+void mdk_render_set_scope_mono(MdkRenderer rr, bool active) {
+    (void)rr;
+    (void)active;
+}
+
 // The PC's glow is its bloom (post.frag); the 3DS's billboards are not drawn
 // here (render.h).
 void mdk_render_set_glow_quads(MdkRenderer rr, const mdk::GlowQuad* quads, int32_t count) {

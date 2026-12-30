@@ -405,6 +405,16 @@ EyePlan eyePlan(float slider, float separation, float convergence) {
     return plan;
 }
 
+bool wideModeWanted(float rawSlider, bool enabled, bool available, bool failed) {
+    if (!enabled || !available || failed) {
+        return false;
+    }
+    float slider = rawSlider;
+    if (slider < 0.0f) slider = 0.0f;
+    if (slider > 1.0f) slider = 1.0f;
+    return !(slider > 0.02f);
+}
+
 float hazeExponent(float density) {
     // log2(e): ex2(x) = 2^x, so 2^(-density * log2(e) * d) = e^(-density * d).
     return density > 0.0f ? -density * 1.44269504089f : 0.0f;

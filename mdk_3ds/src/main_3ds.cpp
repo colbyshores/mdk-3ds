@@ -121,7 +121,8 @@ int main(int argc, char** argv) {
     // and logs it there. Unregistered before return, below.
     // Issue #3: query the model once BEFORE any backlight call or APT hook
     // registration. The Old 2DS shares one LCD panel/backlight, so a bottom
-    // backlight power-off would blank both screens.
+    // backlight power-off would blank both screens; that query also feeds the
+    // 800px hardware gate below (wideScreen).
     mdk::bottomScreenInit();
     static aptHookCookie s_lifecycleCookie;
     aptHook(&s_lifecycleCookie,
@@ -232,8 +233,19 @@ int main(int argc, char** argv) {
     // not apply to the 3DS; the hardware's own stereoscopic is used
     // instead, and the slider's depth comes from osGet3DSliderState().
     gfxSet3D(true);
+    // THE 800PX MODE's hardware gate (issue #1, render_types.h wideMode): the
+    // Old 2DS (CFG_MODEL_2DS) has no wide mode -- its panel cannot show the
+    // 400x240 wide picture at all -- so the option is hidden there and never
+    // tried; every other model (3DS, 3DS XL, New 3DS, New 3DS XL, New 2DS XL)
+    // offers it. A CFGU that will not answer hides it too: the same cached
+    // boot query (bottomScreenInit) also keeps the shared Old 2DS backlight
+    // lit (issue #3). The renderer keeps the answer for its frame boundary
+    // (render.h mdk_render_set_wide_available) and the pause menu hides the
+    // row with the same fact (level_3ds.cpp).
     const u8 model = mdk::bottomScreenModel();
-    mdk::log3dsPrintf("screen: model %u, bottom backlight %s", (unsigned)model,
+    const bool wideScreen = mdk::bottomScreenModelKnown() && model != CFG_MODEL_2DS;
+    mdk::log3dsPrintf("screen: model %u, 800px mode %s, bottom backlight %s",
+                      (unsigned)model, wideScreen ? "offered" : "hidden",
                       mdk::bottomScreenSinglePanel()
                           ? (mdk::bottomScreenModelKnown() ? "stays on (one LCD panel)"
                                                            : "stays on (model unknown)")
@@ -303,6 +315,11 @@ int main(int argc, char** argv) {
                       (double)desc.stereo.separation, (double)desc.stereo.convergence);
 
     MdkRenderer renderer = mdk_render_create(&desc);
+    if (renderer) {
+        // The 800px mode's model gate reaches the renderer (issue #1): the same
+        // answer the pause menu gets, so the row and the frame boundary agree.
+        mdk_render_set_wide_available(renderer, wideScreen);
+    }
     if (!renderer) {
         mdk::log3dsPrintf("renderer creation FAILED");
         mdk::streamWorkerStop();
@@ -419,10 +436,10 @@ int main(int argc, char** argv) {
     // =====================================================================
     // What a level reads and writes of the session (level_3ds.h).
     mdk::LevelLoop3ds levelLoop{renderer,         flow,           screen,          exitReason,
-                                frame,            steps,          isNew3ds,        enhancedToggles,
-                                controls,         run,            saves,           pauseOptions,
-                                cheatsPage,       cheatSwitches,  sprites,         spritesParsed,
-                                &g_resumePending};
+                                frame,            steps,          isNew3ds,        wideScreen,
+                                enhancedToggles,  controls,       run,             saves,
+                                pauseOptions,     cheatsPage,     cheatSwitches,   sprites,
+                                spritesParsed,    &g_resumePending};
     for (;;) {
     // THE STREAM (package #18b), when the flow shows one: after a level's end (the
     // level-end hook goes round the loop for it, after the level's teardown). Its
