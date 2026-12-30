@@ -138,6 +138,16 @@ void applyLine(const char* begin, const char* end, EnhancedToggles* toggles) {
         }
         return;
     }
+    // THE 3D STYLE (render_types.h, issue #2): 0 = CLASSIC, 1 = DEEP. Only
+    // those two are taken; anything else leaves the value -- and so the
+    // default, DEEP -- alone.
+    if (keyIs(begin, keyEnd, "stereoStyle")) {
+        int32_t style = 0;
+        if (readNumber(equals + 1, end, &style) && (style == 0 || style == 1)) {
+            toggles->stereoStyle = style;
+        }
+        return;
+    }
     // The look dials (render_types.h), clamped into their range.
     for (int32_t i = 0; i < kLookDialCount; i++) {
         if (keyIs(begin, keyEnd, kLookDials[i].key)) {
@@ -263,6 +273,9 @@ std::string writeEnhancedConfig(const EnhancedToggles& toggles) {
     appendToggle(&out, "sniperRoundCams", toggles.sniperRoundCams);
     // 3DS, New 3DS only: the circle pad walks and the C-Stick looks (render_types.h).
     appendToggle(&out, "swapSticks", toggles.swapSticks);
+    // 3DS: the 3D style, 0 = CLASSIC, 1 = DEEP, the default (render_types.h).
+    snprintf(size, sizeof(size), "stereoStyle=%d\n", (int)toggles.stereoStyle);
+    out.append(size);
     // 3DS: debris this many pixels or smaller is not drawn, 0 = off (render_types.h).
     snprintf(size, sizeof(size), "tinyDebrisPixels=%d\n", (int)toggles.tinyDebrisPixels);
     out.append(size);

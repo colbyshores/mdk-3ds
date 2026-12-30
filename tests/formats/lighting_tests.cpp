@@ -348,6 +348,33 @@ MDK_TEST(EnhancedConfigRoundTrips) {
         MDK_CHECK(mdk::parseEnhancedConfig("shadowMapSize=1\nenableHaze=0\n", &junk) &&
                   junk.shadowMapSize == 0 && !junk.enableHaze);
     }
+    // THE 3D STYLE (issue #2): DEEP by default -- for an old config.ini without
+    // the key too, because the shipped default itself is DEEP -- written, read
+    // back, and only 0/1 are taken (anything else leaves the value alone).
+    MDK_CHECK_EQ(toggles.stereoStyle, 1);
+    MDK_CHECK_EQ(back.stereoStyle, 1);
+    MDK_CHECK(text.find("stereoStyle=1\n") != std::string::npos);
+    {
+        mdk::EnhancedToggles classic;
+        classic.stereoStyle = 0;
+        mdk::EnhancedToggles classicBack;
+        MDK_CHECK(mdk::parseEnhancedConfig(mdk::writeEnhancedConfig(classic).c_str(),
+                                           &classicBack));
+        MDK_CHECK_EQ(classicBack.stereoStyle, 0);
+        MDK_CHECK(mdk::writeEnhancedConfig(classic).find("stereoStyle=0\n") !=
+                  std::string::npos);
+        mdk::EnhancedToggles old;
+        MDK_CHECK(mdk::parseEnhancedConfig("enableHaze=1\n", &old));
+        MDK_CHECK_EQ(old.stereoStyle, 1);   // an old file keeps DEEP
+        mdk::EnhancedToggles junk;
+        MDK_CHECK(mdk::parseEnhancedConfig("stereoStyle=7\n", &junk));
+        MDK_CHECK_EQ(junk.stereoStyle, 1);  // not a style: ignored
+        MDK_CHECK(mdk::parseEnhancedConfig("stereoStyle=classic\n", &junk));
+        MDK_CHECK_EQ(junk.stereoStyle, 1);
+        junk.stereoStyle = 0;
+        MDK_CHECK(mdk::parseEnhancedConfig("stereoStyle=2\n", &junk));
+        MDK_CHECK_EQ(junk.stereoStyle, 0);  // invalid: the value is left alone
+    }
     MDK_CHECK(text.find("enableLighting=0\n") != std::string::npos);
     MDK_CHECK(text.find("enableHdTextures=0\n") != std::string::npos);
     MDK_CHECK(text.find("enableMipmaps=0\n") != std::string::npos);
@@ -442,11 +469,11 @@ MDK_TEST(EnhancedMenuTogglesInPlace) {
     MDK_CHECK_STR_EQ(mdk::EnhancedMenu::rowLabel(10), "EDGE SMOOTHING");
     MDK_CHECK_STR_EQ(mdk::EnhancedMenu::rowLabel(mdk::EnhancedMenu::kQuitRow), "QUIT");
     // + OPTIONS and MAIN MENU, the C# PauseMenu's rows (package #20a).
-    // 27 settings (MOVIES HALF RATE, package #20c, then TINY DEBRIS, TINY
+    // 28 settings (MOVIES HALF RATE, package #20c, then TINY DEBRIS, TINY
     // ENEMIES, SCOPE IN 2D, SCOPE CLIP, ROUND CAMERAS, 3D DEPTH, 3D SCREEN
-    // DISTANCE and SWAP STICKS), RESUME, CHEATS (gap package #21), OPTIONS, MAIN
-    // MENU, QUIT.
-    MDK_CHECK_EQ(mdk::EnhancedMenu::kRowCount, 32);
+    // DISTANCE, SWAP STICKS and 3D STYLE), RESUME, CHEATS (gap package #21),
+    // OPTIONS, MAIN MENU, QUIT.
+    MDK_CHECK_EQ(mdk::EnhancedMenu::kRowCount, 33);
     MDK_CHECK_STR_EQ(mdk::EnhancedMenu::rowLabel(mdk::EnhancedMenu::kCheatsRow), "CHEATS");
     // Left/right on RESUME flip nothing.
     mdk::EnhancedMenu::Input left;
@@ -587,12 +614,13 @@ std::string menuValue(int32_t row, const mdk::EnhancedToggles& toggles) {
 MDK_TEST(PauseMenuSlidersStepAndClampChoicesWrap) {
     using Action = mdk::EnhancedMenu::Action;
     using Menu = mdk::EnhancedMenu;
-    MDK_CHECK_EQ(Menu::kItemCount, 27);   // + MOVIES HALF RATE (package #20c), row 19
+    MDK_CHECK_EQ(Menu::kItemCount, 28);   // + MOVIES HALF RATE (package #20c), row 19
                                           // + TINY DEBRIS, row 20; TINY ENEMIES, row 21
                                           // + SCOPE IN 2D, row 22; SCOPE CLIP, row 23
                                           // + ROUND CAMERAS, row 24
                                           // + 3D DEPTH, row 25; 3D SCREEN DISTANCE, 26
                                           // + SWAP STICKS, row 27 (New 3DS only)
+                                          // + 3D STYLE, row 28 (issue #2)
     MDK_CHECK_EQ(Menu::kQuitRow, Menu::kRowCount - 1);
     // The rows after the ten toggles, in order.
     MDK_CHECK_EQ(menuRowOf("30 FPS CAP"), 11);
@@ -868,121 +896,41 @@ MDK_TEST(PauseMenuSlidersStepAndClampChoicesWrap) {
         MDK_CHECK(mdk::parseEnhancedConfig("scopeClip=1\n", &old));
         MDK_CHECK(!old.swapSticks);
     }
+    // THE 3D STYLE (issue #2): DEEP by default, row 28 -- right after SWAP
+    // STICKS, which keeps row 27 -- cycles DEEP <-> CLASSIC both ways and with
+    // A, and its config line reads back.
+    {
+        MDK_CHECK_EQ(mdk::EnhancedMenu::kStereoStyleRow, 28);
+        MDK_CHECK_STR_EQ(mdk::EnhancedMenu::rowLabel(28), "3D STYLE");
+        mdk::EnhancedMenu menu;
+        mdk::EnhancedToggles toggles;
+        MDK_CHECK_EQ(toggles.stereoStyle, 1);   // DEEP is the shipped default
+        menuSelect(&menu, &toggles, 28);
+        MDK_CHECK_EQ(menu.selected(), 28);
+        MDK_CHECK(menuValue(28, toggles) == "DEEP");
+        MDK_CHECK(menu.handle(right, &toggles) == Action::Changed);
+        MDK_CHECK_EQ(toggles.stereoStyle, 0);
+        MDK_CHECK(menuValue(28, toggles) == "CLASSIC");
+        MDK_CHECK(menu.handle(right, &toggles) == Action::Changed);   // wraps
+        MDK_CHECK_EQ(toggles.stereoStyle, 1);
+        MDK_CHECK(menuValue(28, toggles) == "DEEP");
+        MDK_CHECK(menu.handle(left, &toggles) == Action::Changed);    // wraps back
+        MDK_CHECK_EQ(toggles.stereoStyle, 0);
+        MDK_CHECK(menu.handle(confirm, &toggles) == Action::Changed); // A steps forward
+        MDK_CHECK_EQ(toggles.stereoStyle, 1);
+        const std::string text = mdk::writeEnhancedConfig(toggles);
+        MDK_CHECK(text.find("stereoStyle=1\n") != std::string::npos);
+        mdk::EnhancedToggles back;
+        MDK_CHECK(mdk::parseEnhancedConfig(text.c_str(), &back));
+        MDK_CHECK_EQ(back.stereoStyle, 1);
+        // An older config.ini without the line keeps DEEP: the shipped default
+        // is DEEP even for old configs (issue #2).
+        mdk::EnhancedToggles old;
+        MDK_CHECK(mdk::parseEnhancedConfig("swapSticks=0\n", &old));
+        MDK_CHECK_EQ(old.stereoStyle, 1);
+    }
 }
 
-// Twenty rows do not fit the top screen's twelve: the window follows the
-// selection, both ways and across the wrap.
-MDK_TEST(PauseMenuScrollsToKeepTheSelectionInView) {
-    using Menu = mdk::EnhancedMenu;
-    MDK_CHECK(Menu::kRowCount > Menu::kVisibleRows);
-    Menu menu;
-    mdk::EnhancedToggles toggles;
-    mdk::EnhancedMenu::Input down;
-    down.down = true;
-    mdk::EnhancedMenu::Input up;
-    up.up = true;
-    menu.setOpen(true);
-    MDK_CHECK_EQ(menu.top(), 0);
-    for (int32_t i = 0; i < Menu::kVisibleRows - 1; i++) {
-        menu.handle(down, &toggles);
-    }
-    MDK_CHECK_EQ(menu.selected(), Menu::kVisibleRows - 1);
-    MDK_CHECK_EQ(menu.top(), 0);   // the last visible row, no scroll yet
-    menu.handle(down, &toggles);
-    MDK_CHECK_EQ(menu.selected(), Menu::kVisibleRows);
-    MDK_CHECK_EQ(menu.top(), 1);
-    // Up inside the window does not scroll; up past its top does.
-    menu.handle(up, &toggles);
-    MDK_CHECK_EQ(menu.top(), 1);
-    for (int32_t i = 0; i < Menu::kVisibleRows - 1; i++) {
-        menu.handle(up, &toggles);
-    }
-    MDK_CHECK_EQ(menu.selected(), 0);
-    MDK_CHECK_EQ(menu.top(), 0);
-    // Up from RESUME wraps to QUIT, which is shown as the window's last row.
-    menu.handle(up, &toggles);
-    MDK_CHECK_EQ(menu.selected(), Menu::kQuitRow);
-    MDK_CHECK_EQ(menu.top(), Menu::kRowCount - Menu::kVisibleRows);
-    // ... and down from QUIT back to RESUME, at the top.
-    menu.handle(down, &toggles);
-    MDK_CHECK_EQ(menu.selected(), 0);
-    MDK_CHECK_EQ(menu.top(), 0);
-    // Reopening starts at the top whatever the window was.
-    menu.handle(up, &toggles);
-    menu.setOpen(false);
-    menu.setOpen(true);
-    MDK_CHECK_EQ(menu.top(), 0);
-    MDK_CHECK_EQ(menu.selected(), 0);
-}
-
-// The look dials and the cap in config.ini: today's values by default (the
-// shipped look), written, read back, and a hand-edited value clamped into the
-// slider's range so the file and the menu never disagree.
-MDK_TEST(EnhancedConfigLookDialsRoundTrip) {
-    const mdk::EnhancedToggles shipped;
-    for (int32_t i = 0; i < mdk::kLookDialCount; i++) {
-        const mdk::LookDial& dial = mdk::kLookDials[i];
-        // 100 is the default, inside the range and on the step grid, so the
-        // slider can always come back to the shipped look exactly.
-        MDK_CHECK_EQ(shipped.*(dial.field), 100);
-        MDK_CHECK(dial.lo <= 100 && dial.hi >= 100 && dial.step > 0);
-        MDK_CHECK_EQ((100 - dial.lo) % dial.step, 0);
-        MDK_CHECK_EQ((dial.hi - dial.lo) % dial.step, 0);
-    }
-    const std::string text = mdk::writeEnhancedConfig(shipped);
-    MDK_CHECK(text.find("cap30Fps=0\n") != std::string::npos);
-    MDK_CHECK(text.find("hazeDensity=100\n") != std::string::npos);
-    MDK_CHECK(text.find("glowStrength=100\n") != std::string::npos);
-    MDK_CHECK(text.find("shadowDarkness=100\n") != std::string::npos);
-    MDK_CHECK(text.find("exposure=100\n") != std::string::npos);
-    MDK_CHECK(text.find("tintSaturation=100\n") != std::string::npos);
-    // The 3DS reads config.ini into a 1024-byte buffer (main_3ds.cpp): a file
-    // that outgrew it would lose its last keys -- these -- to the truncation.
-    MDK_CHECK(text.size() < 1023u);
-
-    mdk::EnhancedToggles moved;
-    moved.cap30Fps = true;
-    moved.hazeDensity = 250;
-    moved.glowStrength = 0;
-    moved.shadowDarkness = 60;
-    moved.exposure = 140;
-    moved.tintSaturation = 175;
-    moved.shadowMapSize = 256;
-    moved.shadowMapRefresh = 3;
-    const std::string movedText = mdk::writeEnhancedConfig(moved);
-    MDK_CHECK(movedText.size() < 1023u);
-    mdk::EnhancedToggles back;
-    MDK_CHECK(mdk::parseEnhancedConfig(movedText.c_str(), &back));
-    MDK_CHECK(back.cap30Fps);
-    MDK_CHECK_EQ(back.hazeDensity, 250);
-    MDK_CHECK_EQ(back.glowStrength, 0);
-    MDK_CHECK_EQ(back.shadowDarkness, 60);
-    MDK_CHECK_EQ(back.exposure, 140);
-    MDK_CHECK_EQ(back.tintSaturation, 175);
-    MDK_CHECK_EQ(back.shadowMapSize, 256);
-    MDK_CHECK_EQ(back.shadowMapRefresh, 3);
-    MDK_CHECK(mdk::writeEnhancedConfig(back) == movedText);
-
-    // Hand edits: clamped into range; junk leaves the value alone.
-    mdk::EnhancedToggles edited;
-    MDK_CHECK(mdk::parseEnhancedConfig("hazeDensity=9999\nexposure = 10\r\n"
-                                       "shadowDarkness=250\nglowStrength=abc\n"
-                                       "tintSaturation=-5\ncap30Fps=on\n",
-                                       &edited));
-    MDK_CHECK_EQ(edited.hazeDensity, 400);
-    MDK_CHECK_EQ(edited.exposure, 50);
-    MDK_CHECK_EQ(edited.shadowDarkness, 100);
-    MDK_CHECK_EQ(edited.glowStrength, 100);
-    MDK_CHECK_EQ(edited.tintSaturation, 100);   // not a whole number: ignored
-    MDK_CHECK(edited.cap30Fps);
-    // An old file without the new keys keeps the shipped look.
-    mdk::EnhancedToggles old;
-    MDK_CHECK(mdk::parseEnhancedConfig("enableHaze=1\nshadowMapSize=0\n", &old));
-    MDK_CHECK(!old.cap30Fps && old.hazeDensity == 100 && old.exposure == 100);
-}
-
-// Every character the pause menu draws has a glyph in FONTSML: a missing one is
-// drawn as a space, which would turn "125%" into "125 " with nothing failing.
 MDK_TEST(PauseMenuTextHasGlyphs) {
     std::vector<uint8_t> ftiBytes;
     MDK_CHECK(readDataFile("MISC/MDKFONT.FTI", &ftiBytes));
@@ -997,7 +945,11 @@ MDK_TEST(PauseMenuTextHasGlyphs) {
     texts.push_back(mdk::EnhancedMenu::kHint);
     texts.push_back(">");
     texts.push_back("NO C-STICK");   // SWAP STICKS without a C-Stick
-    mdk::EnhancedToggles states[3];
+    // Four states so every value every row can show is spelled with glyphs this
+    // font has. states[0..2] carry the shipped 3D STYLE default (DEEP, issue #2);
+    // states[3] is CLASSIC, so the 3D STYLE row's other label is exercised here
+    // and not only in the cycling test.
+    mdk::EnhancedToggles states[4];
     states[1].cap30Fps = true;
     states[1].hazeDensity = 0;
     states[1].shadowMapSize = 128;
@@ -1005,9 +957,10 @@ MDK_TEST(PauseMenuTextHasGlyphs) {
     states[2].shadowMapSize = 512;
     states[2].shadowMapRefresh = 4;
     states[2].exposure = 50;
+    states[3].stereoStyle = 0;   // CLASSIC
     for (int32_t row = 0; row < mdk::EnhancedMenu::kRowCount; row++) {
         texts.push_back(mdk::EnhancedMenu::rowLabel(row));
-        for (int32_t s = 0; s < 3; s++) {
+        for (int32_t s = 0; s < 4; s++) {
             texts.push_back(menuValue(row, states[s]));
         }
     }

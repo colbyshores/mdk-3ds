@@ -281,10 +281,26 @@ int main(int argc, char** argv) {
     desc.enhanced_look = false;  // the 3DS shows the ORIGINAL look
     desc.enhanced_toggles = enhancedToggles;
     // The stereo pair (config.ini stereo_separation / stereo_convergence, the
-    // pause menu's 3D DEPTH / 3D SCREEN DISTANCE); the level loop sets it again
-    // every frame (frameStereo) and puts the plain settings back after each.
-    desc.stereo.separation = mdk::g_gameSettings.stereoSeparation;
-    desc.stereo.convergence = mdk::g_gameSettings.stereoConvergence;
+    // pause menu's 3D DEPTH / 3D SCREEN DISTANCE), scaled by the 3D STYLE
+    // (issue #2): DEEP, the default, moves the glass twice as far back and pushes
+    // the eyes to 1.28x the set separation; CLASSIC leaves the sliders exact
+    // (camera_builder.h). The level loop sets it again every frame (frameStereo)
+    // and puts the plain settings back after each. The screens before the first
+    // level frame -- the main menu -- draw with this pair, so they get the style
+    // too.
+    desc.stereo.separation = mdk::stereoStyleSeparation(mdk::g_gameSettings.stereoSeparation,
+                                                        enhancedToggles.stereoStyle);
+    desc.stereo.convergence = mdk::stereoStyleConvergence(mdk::g_gameSettings.stereoConvergence,
+                                                          enhancedToggles.stereoStyle);
+    // HARDWARE EVIDENCE (issue #2): the pair the pre-level screens actually draw
+    // with, so a guest log names the style before any level has started. Each
+    // level says its own `stereo:` line when its first frame settles the pair
+    // (level_3ds.cpp).
+    mdk::log3dsPrintf("stereo startup: style=%d set=%.2f/%.1f effective=%.2f/%.1f",
+                      (int)enhancedToggles.stereoStyle,
+                      (double)mdk::g_gameSettings.stereoSeparation,
+                      (double)mdk::g_gameSettings.stereoConvergence,
+                      (double)desc.stereo.separation, (double)desc.stereo.convergence);
 
     MdkRenderer renderer = mdk_render_create(&desc);
     if (!renderer) {

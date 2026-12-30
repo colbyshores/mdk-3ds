@@ -121,8 +121,12 @@ void mdk_render_set_enhanced_toggles(MdkRenderer r, const mdk::EnhancedToggles* 
 // Replace the stereo pair's SEPARATION and CONVERGENCE on a live renderer (the
 // 3DS pause menu's 3D DEPTH / 3D SCREEN DISTANCE rows, and the scope's
 // magnification-scaled separation, set by the 3DS frontend every frame before
-// mdk_render_begin_frame). `mode` is NOT taken: a backend's stereo layout is
-// fixed at creation (the Linux composites' targets are built for it). Read at
+// mdk_render_begin_frame). The frontend has already applied the 3D STYLE
+// (EnhancedToggles::stereoStyle, camera_builder.h): DEEP, the default, hands
+// over a pair with the glass twice as far back and the eyes at 1.28x the set
+// separation, CLASSIC the sliders' own values. The backend sees the EFFECTIVE
+// pair, never the raw sliders. `mode` is NOT taken: a backend's stereo layout
+// is fixed at creation (the Linux composites' targets are built for it). Read at
 // the next frame's begin; a null renderer or settings is a safe no-op.
 void mdk_render_set_stereo(MdkRenderer r, const mdk::StereoSettings* stereo);
 

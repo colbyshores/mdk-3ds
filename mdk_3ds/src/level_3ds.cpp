@@ -1069,8 +1069,17 @@ mdk::LevelEnd runLevel3ds(mdk::LevelLoop3ds& loop) {
     // before each frame begins, and back to the plain settings after it ends (the
     // screens drawn between level frames get those), and used by the object and
     // effects culls, so both agree with the eyes. `stereoReference` is the follow
-    // camera's projection, fixed: its P00 is what "unmagnified" means.
+    // camera's projection, fixed: its P00 is what "unmagnified" means. On top of
+    // the magnification the 3D STYLE scales this pair -- DEEP (the default) puts
+    // the glass twice as far back and pushes the eyes to 1.28x the set
+    // separation, CLASSIC leaves the two sliders exact (camera_builder.h).
     mdk::StereoSettings frameStereo;
+    // Which 3D STYLE the level's `stereo:` log line named (issue #2's hardware
+    // evidence, logged where frameStereo is settled below). Edge-triggered on
+    // purpose: a line every frame would bury the guest log, and a line only at
+    // boot would not say which pair the level actually drew.
+    bool stereoStyleSaid = false;
+    int32_t stereoStyleLogged = -1;
     mdk::Camera stereoReference;
     mdk::buildLookAtCamera(&stereoReference, mdk::Vec3{0.0f, 0.0f, 0.0f},
                            mdk::Vec3{0.0f, 1.0f, 0.0f}, mdk::Vec3{0.0f, 0.0f, 1.0f},
@@ -1860,6 +1869,47 @@ mdk::LevelEnd runLevel3ds(mdk::LevelLoop3ds& loop) {
         frameStereo.separation = mdk::stereoSeparationForView(
             mdk::g_gameSettings.stereoSeparation, sceneCamera, stereoReference);
         frameStereo.convergence = mdk::g_gameSettings.stereoConvergence;
+        // THE 3D STYLE (EnhancedToggles::stereoStyle, issue #2): DEEP (the
+        // default) scales the frame's pair -- the glass twice as far back and
+        // the eyes pushed to 1.28x the set separation -- n2o-remastered's
+        // DEEP_PARALLAX x DEEP_GLASS (n2o_core/src/game/view.c: 0.64f x 2.0f;
+        // camera_builder.h has the derivation). Near and mid ground then pops
+        // 1.28x what CLASSIC gives and the far point falls to 0.64 of its set
+        // depth. CLASSIC leaves the 3D DEPTH / 3D SCREEN DISTANCE sliders exact.
+        // Applied after the
+        // magnification division, so the scope's zoomed pair is scaled the same
+        // way as the follow camera's; the culls and the renderer read
+        // frameStereo, so they all agree. The pause menu's row writes the
+        // toggle live (mdk_render_set_enhanced_toggles), so the style changes
+        // with the menu open.
+        frameStereo.separation =
+            mdk::stereoStyleSeparation(frameStereo.separation, enhancedToggles.stereoStyle);
+        frameStereo.convergence =
+            mdk::stereoStyleConvergence(frameStereo.convergence, enhancedToggles.stereoStyle);
+        // The style's separation at the follow camera's magnification: what the
+        // arena layering's eye margin below asks for (the SET separation, not
+        // the frame's magnified one -- the layering already ignored the scope's
+        // zoom; the eyes really are this far apart).
+        const float styleSeparation = mdk::stereoStyleSeparation(
+            mdk::g_gameSettings.stereoSeparation, enhancedToggles.stereoStyle);
+        // HARDWARE EVIDENCE (issue #2): which 3D STYLE the eyes actually got and
+        // the pair they got, so a guest log tells DEEP from CLASSIC without a
+        // screenshot -- the set sliders and the effective separation/convergence
+        // the renderer and the culls are using. Said once at the level's first
+        // frame and again whenever the pause menu changes the style, never every
+        // frame. At the first frame Kurt is not in the scope, so the effective
+        // pair here is the unmagnified one; a style change comes from the pause
+        // menu, which CAN open over the scope -- the log then carries the
+        // magnified pair, which is what that frame actually drew.
+        if (!stereoStyleSaid || enhancedToggles.stereoStyle != stereoStyleLogged) {
+            stereoStyleSaid = true;
+            stereoStyleLogged = enhancedToggles.stereoStyle;
+            mdk::log3dsPrintf("stereo: style=%d set=%.2f/%.1f effective=%.2f/%.1f",
+                              (int)enhancedToggles.stereoStyle,
+                              (double)mdk::g_gameSettings.stereoSeparation,
+                              (double)mdk::g_gameSettings.stereoConvergence,
+                              (double)frameStereo.separation, (double)frameStereo.convergence);
+        }
         // C# Viewer.DrawScene (Viewer.cs:686-693): the listener stands at the frame's
         // view with the follow camera's right; in sniper mode the sounds are heard
         // through the scope (ScopeZoom, Kurt's line of sight and its up).
@@ -2344,9 +2394,10 @@ mdk::LevelEnd runLevel3ds(mdk::LevelLoop3ds& loop) {
         if (arena && frameDrawn && !strikeFrame) {
             const std::string cameraArena =
                 runtime ? runtime->cameraArena(sceneCamera.position) : std::string();
+            // The style's separation (issue #2): the layering's eye margin is
+            // the eyes' distance apart, and DEEP pushes them out to 1.28x.
             layeredBack = arenaViews.layeredBackOf(*frameDrawn, cameraArena,
-                                                   sceneCamera.position,
-                                                   mdk::g_gameSettings.stereoSeparation);
+                                                   sceneCamera.position, styleSeparation);
         }
         bool roundWatching = false;
         if (runtime && playerReady && player.sniping() && enhancedToggles.sniperRoundCams) {
@@ -2581,8 +2632,10 @@ mdk::LevelEnd runLevel3ds(mdk::LevelLoop3ds& loop) {
             // original's 0x490db4 and 0x41df35): ArenaViews::draw.
             const std::string cameraArena =
                 runtime ? runtime->cameraArena(sceneCamera.position) : std::string();
+            // styleSeparation, not the raw setting: draw() must answer what
+            // layeredBackOf above answered, with the same margin.
             layeredBack = arenaViews.draw(*frameDrawn, cameraArena, sceneCamera.position,
-                                         mdk::g_gameSettings.stereoSeparation);
+                                         styleSeparation);
         }
         // A sniper round camera watching its round (SniperView's insets, below)
         // sees the scene from the round, 90 degrees wide: the scope's frustum
@@ -2832,10 +2885,15 @@ mdk::LevelEnd runLevel3ds(mdk::LevelLoop3ds& loop) {
         mdk_render_end_frame(renderer);
         {
             // The plain settings again for whatever draws before the next level
-            // frame (the menus, the stream, the stats screens): no magnification.
+            // frame (the menus, the stream, the stats screens): no magnification,
+            // but the 3D STYLE still applies (issue #2) -- those screens are
+            // stereo too, and a style that only held during the level frame
+            // would pop between the level and its own pause menu.
             mdk::StereoSettings plain;
-            plain.separation = mdk::g_gameSettings.stereoSeparation;
-            plain.convergence = mdk::g_gameSettings.stereoConvergence;
+            plain.separation = mdk::stereoStyleSeparation(mdk::g_gameSettings.stereoSeparation,
+                                                          enhancedToggles.stereoStyle);
+            plain.convergence = mdk::stereoStyleConvergence(mdk::g_gameSettings.stereoConvergence,
+                                                            enhancedToggles.stereoStyle);
             mdk_render_set_stereo(renderer, &plain);
         }
         frame++;

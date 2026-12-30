@@ -524,6 +524,12 @@ void testConsoleStereo() {
     }
     MENU_CHECK(depthRow == 25 && distanceRow == 26);
     MENU_CHECK(strcmp(EnhancedMenu::rowLabel(24), "ROUND CAMERAS") == 0);
+    // THE 3D STYLE row (issue #2) is row 28, right after SWAP STICKS: DEEP by
+    // default, scaling the pair these rows set (its cycling and config line are
+    // pinned in tests/formats lighting_tests, its math in layer_tests).
+    MENU_CHECK(strcmp(EnhancedMenu::rowLabel(27), "SWAP STICKS") == 0);
+    MENU_CHECK(strcmp(EnhancedMenu::rowLabel(28), "3D STYLE") == 0);
+    MENU_CHECK(EnhancedMenu::rowItem(28)->kind == EnhancedMenu::Kind::Choice);
     MENU_CHECK(EnhancedMenu::rowItem(depthRow)->kind == EnhancedMenu::Kind::Setting);
 
     EnhancedToggles toggles;

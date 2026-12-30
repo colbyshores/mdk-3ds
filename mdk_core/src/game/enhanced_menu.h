@@ -94,14 +94,17 @@ public:
 
     // The rows: RESUME, the settings (MOVIES HALF RATE, package #20c, then the
     // 3DS draw culls: TINY DEBRIS, TINY ENEMIES, then SCOPE IN 2D, SCOPE CLIP and
-    // ROUND CAMERAS, then 3D DEPTH and 3D SCREEN DISTANCE, then SWAP STICKS),
-    // CHEATS (#21), OPTIONS, MAIN MENU, QUIT.
-    static const int32_t kItemCount = 27;
+    // ROUND CAMERAS, then 3D DEPTH and 3D SCREEN DISTANCE, then SWAP STICKS, then
+    // 3D STYLE), CHEATS (#21), OPTIONS, MAIN MENU, QUIT.
+    static const int32_t kItemCount = 28;
     // SWAP STICKS (owner 2026-11-27): a New 3DS's only row. Without a C-Stick
     // (setCStick(false), the default) it is SHOWN DISABLED -- drawn greyed with
     // "NO C-STICK" and inert to every key -- rather than hidden, so the rows keep
     // one numbering on both models and an Old 3DS player can see why.
     static const int32_t kSwapSticksRow = 27;
+    // THE 3D STYLE (issue #2): DEEP or CLASSIC, appended after SWAP STICKS so
+    // every row above keeps its number. DEEP is the shipped default.
+    static const int32_t kStereoStyleRow = 28;
     static const int32_t kResumeRow = 0;
     static const int32_t kCheatsRow = kItemCount + 1;
     static const int32_t kOptionsRow = kItemCount + 2;

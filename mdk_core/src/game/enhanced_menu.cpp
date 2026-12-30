@@ -38,12 +38,18 @@ const char* const kStereoDepthLabels[] = {"25%",  "50%",  "75%",  "100%",
 const int32_t kStereoDistances[] = {400, 600, 800, 1000, 1200, 1500, 2000, 3000, 5000, 0};
 const char* const kStereoDistanceLabels[] = {"4", "6", "8", "10", "12", "15", "20", "30", "50",
                                              "FAR"};
+// THE 3D STYLE'S VALUES (render_types.h stereoStyle, issue #2): DEEP first,
+// because DEEP is the shipped default -- the row shows DEEP until it is changed.
+const int32_t kStereoStyles[] = {1, 0};
+const char* const kStereoStyleLabels[] = {"DEEP", "CLASSIC"};
 
 // The setting rows, in order: the ten Enhanced Mode toggles in the config
 // file's order (SPEC.md 7.9's flag order), the frame cap, the look dials
 // (kLookDials' order), the shadow map's two choices, then the movies' rate,
-// the 3DS draw culls and scope rows, and the two stereo rows. Constant-initialised
-// (addresses only), so no static-initialisation order is involved.
+// the 3DS draw culls and scope rows, the two stereo rows, SWAP STICKS (27),
+// and the 3D STYLE (28) last.
+// Constant-initialised (addresses only), so no static-initialisation order is
+// involved.
 const Item kItems[EnhancedMenu::kItemCount] = {
     {"SKY SHADOWS", Kind::Toggle, &EnhancedToggles::enableSkyShadows, nullptr, nullptr, nullptr,
      nullptr, 0, nullptr},
@@ -96,14 +102,27 @@ const Item kItems[EnhancedMenu::kItemCount] = {
      &GameSettings::stereoSeparation},
     {"3D SCREEN DISTANCE", Kind::Setting, nullptr, nullptr, nullptr, kStereoDistances,
      kStereoDistanceLabels, 10, &GameSettings::stereoConvergence},
-    // SWAP STICKS (owner 2026-11-27), last so the rows above keep their numbers:
-    // a New 3DS's C-Stick looks and its circle pad walks. Inert without a C-Stick
-    // (EnhancedMenu::setCStick).
+    // SWAP STICKS (owner 2026-11-27), appended after the stereo rows so the rows
+    // above keep their numbers: a New 3DS's C-Stick looks and its circle pad
+    // walks. Inert without a C-Stick (EnhancedMenu::setCStick).
     {"SWAP STICKS", Kind::Toggle, &EnhancedToggles::swapSticks, nullptr, nullptr, nullptr, nullptr,
      0, nullptr},
+    // THE 3D STYLE (issue #2, owner 2026-12-29), appended after SWAP STICKS so
+    // the rows above keep their numbers: DEEP (the default) puts the screen's glass twice as far
+    // back and pushes the eyes to 1.28x the set separation, so foreground
+    // stands in front of the panel with a near-limit pop coefficient of 1.28x
+    // (a point at finite depth in front of the glass scales higher) while the
+    // far scene falls to 0.64 of its set depth; CLASSIC is the two sliders' own values,
+    // exact. The terms are n2o-remastered's (n2o_core/src/game/view.c
+    // DEEP_GLASS / DEEP_PARALLAX); camera_builder.h applies their product to
+    // the frame's pair.
+    {"3D STYLE", Kind::Choice, nullptr, nullptr, &EnhancedToggles::stereoStyle,
+     kStereoStyles, kStereoStyleLabels, 2, nullptr},
 };
-static_assert(EnhancedMenu::kSwapSticksRow == EnhancedMenu::kItemCount,
-              "SWAP STICKS is the last setting row");
+static_assert(EnhancedMenu::kSwapSticksRow == EnhancedMenu::kItemCount - 1,
+              "SWAP STICKS keeps its row: 3D STYLE was appended after it");
+static_assert(EnhancedMenu::kStereoStyleRow == EnhancedMenu::kItemCount,
+              "3D STYLE is the last setting row");
 
 bool isItemRow(int32_t row) {
     return row > EnhancedMenu::kResumeRow && row <= EnhancedMenu::kItemCount;

@@ -78,6 +78,44 @@ bool buildStereoFrustum(const Camera& camera, float halfSeparation, float conver
 // background depth instead of tearing apart.
 float stereoSeparationForView(float separation, const Camera& view, const Camera& reference);
 
+// THE 3D STYLE (EnhancedToggles::stereoStyle, issue #2): DEEP (1, the default)
+// moves the screen's glass twice as far back AND pushes the eyes out to 1.28x
+// the set separation, so Kurt and the things beside him stand IN FRONT of the
+// panel; CLASSIC (0) keeps the pause menu's 3D DEPTH / 3D SCREEN DISTANCE
+// values exact, bit for bit. FAR (a convergence of 0, the parallel pair) stays
+// FAR: the style scales the pair, it does not invent a convergence. Anything
+// but 1 reads as CLASSIC.
+//
+// WHY THE EYE FACTOR IS 1.28 AND NOT n2o's 0.64. n2o's DEEP_PARALLAX scales the
+// WHOLE convergence-doubled shift (n2o-remastered, n2o_core/src/game/view.c:
+// DEEP_GLASS 2.0f, DEEP_PARALLAX 0.64f) -- it is a fraction of a shift measured
+// AT THE GLASS, and the glass has just moved twice as far back. MDK's separation
+// is the PHYSICAL eye base, one step earlier in that chain, so the factor the
+// base carries is the product: 0.64 * 2 = 1.28. Taking n2o's 0.64 on the base
+// directly halves the intended depth amplitude -- less pop than CLASSIC near the
+// panel, which is the opposite of what Deep is for.
+//
+// The two ends of the depth range, with a depth z's disparity proportional to
+// separation * (1/z - 1/convergence):
+//
+//   near and mid (z well in front of the glass) pop 1.28x what CLASSIC gives;
+//   the far point (z -> infinity) is separation / convergence, so it falls to
+//   1.28 / 2 = 0.64 of CLASSIC -- the deep background is SHALLOWER.
+//
+// That is n2o's Deep read on MDK's pair: the panel recedes, what is in front of
+// it comes further out, and the far scene compresses.
+const float kDeepGlass = 2.0f;     // DEEP_GLASS: the glass, twice as far back
+const float kDeepParallax = 0.64f; // DEEP_PARALLAX: n2o's shift scale, on the DOUBLED shift
+
+inline float stereoStyleSeparation(float separation, int32_t style) {
+    // 0.64 * 2 = 1.28 on the eye base: see the derivation above.
+    return style == 1 ? separation * (kDeepParallax * kDeepGlass) : separation;
+}
+
+inline float stereoStyleConvergence(float convergence, int32_t style) {
+    return style == 1 ? convergence * kDeepGlass : convergence;
+}
+
 // THE PROJECTED PIXEL SIZE: how many screen pixels `worldSize` world units
 // cover at view depth `zNear` on a `width` x `height` picture,
 //

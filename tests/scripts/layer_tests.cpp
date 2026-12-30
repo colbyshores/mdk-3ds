@@ -453,6 +453,84 @@ void testStereoSeparationForView() {
     LAYER_CHECK(stereoSeparationForView(1.0f, scope, none) == 1.0f);
 }
 
+// A depth's on-screen disparity under a stereo pair, up to a constant: the eyes'
+// translation parallax LESS the convergence slide the backend applies
+// (pica::stereoScreenShift), so a depth z runs with
+//
+//     separation * (1/z - 1/convergence)
+//
+// Positive in front of the glass, negative behind it, 0 AT the glass.
+float styleDisparity(float separation, float convergence, float depth) {
+    return separation * (1.0f / depth - 1.0f / convergence);
+}
+
+// THE 3D STYLE'S MATH (camera_builder.h, issue #2): DEEP scales the frame's pair
+// by n2o-remastered's terms (n2o_core/src/game/view.c DEEP_GLASS /
+// DEEP_PARALLAX) -- the glass twice as far back (x2.0f) and the eyes pushed to
+// 1.28x the set separation, which is DEEP_PARALLAX x DEEP_GLASS (0.64f x 2.0f).
+// The product, not n2o's 0.64 alone, is the point of this test: n2o's parallax
+// scales the WHOLE convergence-doubled shift, and MDK's separation is the
+// physical eye base one step earlier in that chain. Taking 0.64 on the base
+// halves the intended depth amplitude and makes Deep pop LESS than Classic near
+// the panel -- the opposite of what Deep is for.
+//
+// CLASSIC (and anything not DEEP) leaves the sliders' values bit-exact; FAR (a
+// convergence of 0) stays FAR.
+void testStereoStyleMath() {
+    const int32_t classic = 0, deep = 1;
+    // CLASSIC: the values exact, bit for bit.
+    LAYER_CHECK(stereoStyleSeparation(1.0f, classic) == 1.0f);
+    LAYER_CHECK(stereoStyleConvergence(10.0f, classic) == 10.0f);
+    LAYER_CHECK(stereoStyleSeparation(0.25f, classic) == 0.25f);
+    // DEEP: the n2o terms in the exact bits, not a rounded decimal. The glass is
+    // x2.0f; the eye factor is their product, and doubling a float is exact, so
+    // 0.64f * 2.0f is the same bits as the 1.28f literal.
+    LAYER_CHECK(kDeepParallax == 0.64f);
+    LAYER_CHECK(kDeepGlass == 2.0f);
+    LAYER_CHECK(kDeepParallax * kDeepGlass == 1.28f);
+    LAYER_CHECK(stereoStyleSeparation(1.0f, deep) == 1.28f);
+    LAYER_CHECK(stereoStyleSeparation(0.25f, deep) == 0.32f);
+    LAYER_CHECK(stereoStyleConvergence(1.0f, deep) == 2.0f);
+    LAYER_CHECK(fabsf(stereoStyleConvergence(10.0f, deep) - 20.0f) < 1e-6f);
+    // The shipped default is DEEP (EnhancedToggles::stereoStyle, issue #2).
+    const EnhancedToggles shipped;
+    LAYER_CHECK(shipped.stereoStyle == deep);
+    LAYER_CHECK(stereoStyleSeparation(1.0f, shipped.stereoStyle) == 1.28f);
+    LAYER_CHECK(stereoStyleConvergence(10.0f, shipped.stereoStyle) == 20.0f);
+    // FAR (0, the parallel pair) stays FAR: the style scales the pair, it does
+    // not invent a convergence. A separation of 0 (the parser allows it) stays 0.
+    LAYER_CHECK(stereoStyleConvergence(0.0f, deep) == 0.0f);
+    LAYER_CHECK(stereoStyleSeparation(0.0f, deep) == 0.0f);
+    // Anything but DEEP reads as CLASSIC.
+    LAYER_CHECK(stereoStyleSeparation(1.0f, 7) == 1.0f);
+    LAYER_CHECK(stereoStyleConvergence(10.0f, -1) == 10.0f);
+
+    // WHAT THE PAIR DOES AT THE TWO ENDS OF THE DEPTH RANGE, off the shipped
+    // defaults (1 unit apart, the glass 10 units out).
+    const float classicSep = stereoStyleSeparation(1.0f, classic);
+    const float classicConv = stereoStyleConvergence(10.0f, classic);
+    const float deepSep = stereoStyleSeparation(1.0f, deep);
+    const float deepConv = stereoStyleConvergence(10.0f, deep);
+    // NEAR: the pop coefficient is the eye base itself, exactly 1.28x CLASSIC.
+    LAYER_CHECK(deepSep / classicSep == 1.28f);
+    // So a thing in front of the glass comes further OUT, not less far: a near
+    // foreground point (2 units, well inside a 10-unit glass -- not Kurt, who
+    // stands ~8 out) is the case the 0.64-on-the-base bug got backwards.
+    LAYER_CHECK(styleDisparity(deepSep, deepConv, 2.0f) >
+                styleDisparity(classicSep, classicConv, 2.0f));
+    // FAR: past the glass the disparity is separation / convergence, so DEEP's
+    // background falls to 1.28 / 2 = 0.64 of CLASSIC -- the glass doubled, the
+    // eyes only 1.28x. Exact at the far point, and approached from a long way out.
+    LAYER_CHECK(fabsf((deepSep / deepConv) / (classicSep / classicConv) - 0.64f) < 1e-6f);
+    LAYER_CHECK(fabsf(styleDisparity(deepSep, deepConv, 10000.0f) /
+                      styleDisparity(classicSep, classicConv, 10000.0f) - 0.64f) < 1e-3f);
+    // And the glass itself stays the glass: zero disparity in either style, so
+    // DEEP moves the panel back by moving the eyes and the convergence together,
+    // not by sliding the picture off the screen.
+    LAYER_CHECK(styleDisparity(classicSep, classicConv, classicConv) == 0.0f);
+    LAYER_CHECK(styleDisparity(deepSep, deepConv, deepConv) == 0.0f);
+}
+
 // The object cull's frustum: a sphere ahead of the camera is kept, one
 // behind or far to the side is outside, and a sphere crossing a plane is
 // kept (the test is conservative). Ahead uses the C# camera's own axes.
@@ -591,6 +669,7 @@ int runDepthLayerTests(const formats::MdkData& data) {
     testFrustumSphere();
     testStereoFrustum();
     testStereoSeparationForView();
+    testStereoStyleMath();
     testProjectedPixelSize();
     testAnEdgeIsPulledTowardsTheEye();
     testALayerIsNearerThanItsWallInTheDepthBuffer();

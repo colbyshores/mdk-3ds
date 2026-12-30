@@ -389,6 +389,23 @@ struct EnhancedToggles {
     // with the pause menu's other rows. An Old 3DS has no C-Stick, so there the
     // menu row is shown disabled and the setting is ignored. The PC ignores it.
     bool swapSticks = false;
+
+    // 3DS: THE 3D STYLE (issue #2, owner 2026-12-29). 0 = CLASSIC: the pause
+    // menu's 3D DEPTH and 3D SCREEN DISTANCE sliders, exactly as set. 1 = DEEP,
+    // THE DEFAULT: the screen's glass sits twice as far back and the eyes are
+    // pushed out to 1.28x the set separation, so foreground stands in front of
+    // the panel with a near-limit pop coefficient of 1.28x (a point at finite
+    // depth in front of the glass scales higher) while the far scene falls to
+    // 0.64 of the set depth -- n2o-remastered's Deep (n2o_core/src/game/view.c: DEEP_GLASS
+    // 2.0f, DEEP_PARALLAX 0.64f; the eye factor is their product, because n2o's
+    // parallax scales the whole convergence-doubled shift and this is the
+    // physical eye base -- camera_builder.h). The two sliders stay the depth
+    // control in either style: the style scales their values
+    // (camera_builder.h stereoStyleSeparation / stereoStyleConvergence). Only 0
+    // and 1 are read from config.ini; anything else keeps the default. The PC
+    // ignores it.
+    int32_t stereoStyle = 1;
+
 };
 
 // ---------------------------------------------------------------------------

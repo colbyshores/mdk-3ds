@@ -102,7 +102,7 @@ its fall; run the **Every fall** list (under "Every level") on at least one.
     jogs, and letting go goes back to the toggle. R fires, ZR does not. START
     opens the pause menu, SELECT does not. The C-Stick walks (up forward, down
     back, sideways strafe) while X/B/Y/A still walk and the circle pad looks.
-    Pause menu SWAP STICKS (last setting row): on, the circle pad walks and the
+    Pause menu SWAP STICKS (row 27; 3D STYLE row 28 follows it now): on, the circle pad walks and the
     C-Stick looks at the same speed; it is still set after a restart. In the
     scope X and B still zoom.
   - Wrong: the run toggles twice per press or toggles while the menu is open,
@@ -411,6 +411,9 @@ its fall; run the **Every fall** list (under "Every level") on at least one.
   - What changed: the eyes now converge about 10 units out (just behind Kurt),
     and they sit 1 unit apart at full slider, not 0.25. Before, both eyes looked
     parallel: the far world sat on the screen and only Kurt came forward a little.
+    The 3D STYLE row below scales that pair: at DEEP (the default) the glass sits
+    twice as far back (20 units at the default distance) and the eyes are 1.28
+    apart at full slider.
   - Where: any level, slider all the way up, then halfway. Look at Kurt against
     a long view (L7's open ground, L4's tube, a corridor that runs into the distance).
   - Right: Kurt at or just in front of the screen; the arena runs back behind
@@ -420,14 +423,25 @@ its fall; run the **Every fall** list (under "Every level") on at least one.
   - Wrong: double images you cannot fuse; Kurt behind the screen; the sky in
     front of the walls; a thing visible in one eye only at the left or right edge;
     the scope splitting at high zoom; any change with the slider fully down.
-  - The two new START menu rows, below ROUND CAMERAS (both saved to config.ini):
+  - The START menu's stereo rows, below ROUND CAMERAS (all saved to config.ini):
     - **3D DEPTH** (25%-200%, 100% = 1 unit): how deep the whole picture is.
       Try 75% and 150%; note the most you can look at comfortably.
     - **3D SCREEN DISTANCE** (4, 6, 8, 10, 12, 15, 20, 30, 50, FAR): where the
       screen surface is, in game units (Kurt is ~8 out). Lower brings the world
       out of the screen; FAR is the old parallel look, for an A/B.
-    - Both apply at once with the menu open. Note the pair you like; they become
-      the defaults.
+    - **3D STYLE** (DEEP / CLASSIC, DEEP by default -- issue #2): DEEP puts the
+      glass twice as far back and pushes the eyes to 1.28x 3D DEPTH, so
+      foreground stands IN FRONT of the panel with a near-limit pop coefficient
+      of 1.28x (a point at finite depth in front of the glass scales higher)
+      while the far scene falls to 0.64 of its set depth (n2o-remastered's Deep: its
+      DEEP_PARALLAX 0.64 scales the whole convergence-doubled shift, so on the
+      physical eye base the factor is 0.64 x DEEP_GLASS 2.0 = 1.28). CLASSIC is
+      the two sliders' values exact. The two sliders stay the depth control in
+      either style. Old config.ini files without the key get DEEP too.
+      The guest log says which style a level drew: `stereo: style=... set=...
+      effective=...`, and `stereo startup: ...` for the main menu.
+    - All apply at once with the menu open. Note the values you like; they
+      become the defaults.
 - [ ] **HOME and lid sleep** -- c95310c9 (never tested on a console)
   - Where: mid-level and in a fall: HOME and back; close and open the lid.
   - Right: picture, music and sounds come back; the game did not run on while away.
