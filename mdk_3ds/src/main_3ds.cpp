@@ -119,6 +119,10 @@ int main(int argc, char** argv) {
     // P1 lifecycle (AGENTS.md 11): know when the console sleeps and
     // wakes. The hook only records the wake; the loop rebases its clock
     // and logs it there. Unregistered before return, below.
+    // Issue #3: query the model once BEFORE any backlight call or APT hook
+    // registration. The Old 2DS shares one LCD panel/backlight, so a bottom
+    // backlight power-off would blank both screens.
+    mdk::bottomScreenInit();
     static aptHookCookie s_lifecycleCookie;
     aptHook(&s_lifecycleCookie,
             [](APT_HookType hook, void*) {
@@ -228,6 +232,12 @@ int main(int argc, char** argv) {
     // not apply to the 3DS; the hardware's own stereoscopic is used
     // instead, and the slider's depth comes from osGet3DSliderState().
     gfxSet3D(true);
+    const u8 model = mdk::bottomScreenModel();
+    mdk::log3dsPrintf("screen: model %u, bottom backlight %s", (unsigned)model,
+                      mdk::bottomScreenSinglePanel()
+                          ? (mdk::bottomScreenModelKnown() ? "stays on (one LCD panel)"
+                                                           : "stays on (model unknown)")
+                          : "can go dark");
     // MDK draws on the top screen only: the bottom one's backlight goes off
     // while the game shows (platform/bottom_screen_3ds.h). Every gfxExit
     // below is preceded by bottomScreenRestore.

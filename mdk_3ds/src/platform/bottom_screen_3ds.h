@@ -18,10 +18,24 @@
 // (the cosmetic fallback is a lit screen).
 // ============================================================================
 
+#include <stdint.h>
+
 namespace mdk {
 
+// Queries the console model once at boot (CFGU) and caches whether this is
+// the original wedge 2DS (CFG_MODEL_2DS): its top and bottom share one LCD
+// panel and one backlight, so powering the bottom backlight off blanks the
+// whole display. Must run before the first backlight call or APT hook
+// registration. A failed query is treated as single-panel so the screen
+// stays lit.
+void bottomScreenInit();
+bool bottomScreenSinglePanel();
+bool bottomScreenModelKnown();
+uint8_t bottomScreenModel();
+
 // Powers the bottom backlight off. False when gsp::Lcd could not be opened (the
-// screen is then left as it was).
+// screen is then left as it was) or when the console is single-panel (the
+// screen intentionally stays lit).
 bool bottomScreenOff();
 
 // The backlight on (`lit`) or off, in a transient session.
