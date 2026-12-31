@@ -1878,7 +1878,7 @@ mdk::LevelEnd runLevel3ds(mdk::LevelLoop3ds& loop) {
         // default) scales the frame's pair -- the glass twice as far back and
         // the eyes pushed to 1.28x the set separation -- n2o-remastered's
         // DEEP_PARALLAX x DEEP_GLASS (n2o_core/src/game/view.c: 0.64f x 2.0f;
-        // camera_builder.h has the derivation). Near and mid ground then pops
+        // camera_builder.h has the derivation). Near ground then pops at least
         // 1.28x what CLASSIC gives and the far point falls to 0.64 of its set
         // depth. CLASSIC leaves the 3D DEPTH / 3D SCREEN DISTANCE sliders exact.
         // Applied after the

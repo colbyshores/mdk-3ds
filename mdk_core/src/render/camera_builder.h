@@ -98,7 +98,9 @@ float stereoSeparationForView(float separation, const Camera& view, const Camera
 // The two ends of the depth range, with a depth z's disparity proportional to
 // separation * (1/z - 1/convergence):
 //
-//   near and mid (z well in front of the glass) pop 1.28x what CLASSIC gives;
+//   very near (z -> 0) pops 1.28x what CLASSIC gives, and MORE as z nears
+//   CLASSIC's glass, where CLASSIC's own pop falls to nothing: at the default
+//   distance of 10, Kurt (z about 8) pops 0.096 against 0.025, 3.84x;
 //   the far point (z -> infinity) is separation / convergence, so it falls to
 //   1.28 / 2 = 0.64 of CLASSIC -- the deep background is SHALLOWER.
 //
