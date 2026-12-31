@@ -6131,18 +6131,15 @@ What is worse, plainly:
 - **Hardware: not run.** No Old 3DS or New 3DS capture, no wide-mode frame, no DEEP-vs-CLASSIC panel verdict. The wide mode's real panel behaviour (and whether `gfxSetWide` survives a frame swap on a console) is unverified on hardware.
 - The 1.28x eye factor is derived from n2o's constants and arithmetic, not measured on a panel; the DEEP verdict is the owner's to make by eye.
 
-**Commits on `fix/github-issues-2026-12-28`:** `b85471ca` (#2 3D STYLE), `4053a5df` (#1 800PX MODE), `12a325e6` (#3 Old-2DS backlight, below), `7a667dd6` (#4 updater refresh, below).
+**Commits on `fix/github-issues-2026-12-28`:** `b85471ca` (#2 3D STYLE), `4053a5df` (#1 800PX MODE), `12a325e6` (#3 Old-2DS backlight, below).
 
 
-## 2026-12-30 -- Old-2DS shared-panel backlight guard (issue #3) and 3ds-updater e5022fe refresh (issue #4)
+## 2026-12-30 -- Old-2DS shared-panel backlight guard (issue #3); the updater refresh (issue #4) is held back
 
 **Issue #3 (`12a325e6`):**
 - **What:** `mdk_3ds/src/platform/bottom_screen_3ds.{h,cpp}` now caches the CFGU console model from `bottomScreenInit()` called in `main()` before APT hook registration; `single_panel = query failed || CFG_MODEL_2DS (3)`. On a single-panel console `bottomScreenOff()` logs `stays on (one LCD panel)` / `stays on (model unknown)` and never calls `GSPLCD_PowerOffBacklight`; `bottomScreenLight(false)` skips re-darkening after suspend/wakeup; `bottomScreenRestore()`/`bottomScreenLight(true)` keep using the known-working transient `PowerOnBacklight(BOTTOM)`. Clamshells keep the old off/on behavior. `main_3ds.cpp` logs `screen: model N, bottom backlight ...` and reuses the cached query for the 800PX gate.
 - **Not verified on hardware:** no physical Old 2DS (or 2DS) was available; compile/link passed (3DS build).
 
-**Issue #4 (`7a667dd6`):**
-- **What:** refreshed `mdk_3ds/third_party/3ds-updater` from `052751b` to upstream `e5022fe20568d949f541f4989a446d6af6f15bbb` (merged 4-connection Old 3DS engine: 1 MiB SOC arena, 4x256 KiB buffers, shared TLS/DNS, `__wrap_poll`, streaming SD writer, part shedding, CRC/SHA checks). Added `-Wl,--wrap=poll` for `THREEDS_UPDATER` builds in `mdk_3ds/Makefile`. Left `mdk_3ds/src/updater/` untouched.
-- **Build-gate follow-up:** upstream's `updater_3ds.cpp:687` formatted libctru `u32` (unsigned long on devkitARM) with `%u`, which MDK's `-Werror=format` rejects. Fixed at the call site with `(unsigned)` casts in submodule commit `8f7e823` on `work/2026-12-30-format-gate` (parent pointer therefore carries that one-commit fix over `e5022fe`); host updater tests pass, 3DS link succeeds with `--wrap=poll`.
-- **Hardware verification:** not run in this session; upstream hardware A/B numbers are in issue #4; MDK in-game check/download/install/relaunch on hardware remains pending.
+**Issue #4: NOT in this branch, still open.** The new engine (3ds-updater `e5022fe` and `753a5e4`) fails real installs on hardware, so the submodule stays at `052751b` and the link has no `--wrap=poll` (that library has no `__wrap_poll`). For the next attempt: plain `e5022fe` does not compile under MDK's `-Werror=format`, and `7a667dd6` on `fix/github-issues-2026-12-28` pins `8f7e823`, a local commit GitHub does not have.
 
-**Commit branch:** `fix/github-issues-2026-12-28`.
+**Commit branch:** `fix/review-2026-12-30`.
