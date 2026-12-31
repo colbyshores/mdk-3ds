@@ -6143,3 +6143,9 @@ What is worse, plainly:
 **Issue #4: NOT in this branch, still open.** The new engine (3ds-updater `e5022fe` and `753a5e4`) fails real installs on hardware, so the submodule stays at `052751b` and the link has no `--wrap=poll` (that library has no `__wrap_poll`). For the next attempt: plain `e5022fe` does not compile under MDK's `-Werror=format`, and `7a667dd6` on `fix/github-issues-2026-12-28` pins `8f7e823`, a local commit GitHub does not have.
 
 **Commit branch:** `fix/review-2026-12-30`.
+
+## 2026-12-30 -- 3ds-updater 85557ea (issue #4)
+
+- **What:** `mdk_3ds/third_party/3ds-updater` from `052751b` to upstream `main` `85557eaff017123a2e805dab1aa801eb61275ff0` (`ea803fa` plus the larger log buffer MDK's `-Werror=format` needs), and `-Wl,--wrap=poll` for `THREEDS_UPDATER` builds. `mdk_3ds/src/updater/` is untouched. Never pin `e5022fe` or `753a5e4`: their multi-connection copy damages downloads.
+- **Evidence:** compiles under MDK's `-Werror=format` and links with `__wrap_poll`; the library's own host tests pass. The engine was confirmed on hardware upstream as `ea803fa`.
+- **Not run:** MDK's own check/download/install/relaunch on a console.

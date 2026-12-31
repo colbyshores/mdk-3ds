@@ -170,6 +170,9 @@ ifneq ($(findstring -DTHREEDS_UPDATER,$(DEFINES)),)
 # curl before ctru: static resolution is left-to-right, and curl pulls
 # poll/inet_pton/getsockname out of libctru's soc layer.
 LIBS := -lcurl -lmbedtls -lmbedx509 -lmbedcrypto $(LIBS)
+# The updater supplies __wrap_poll: without the wrap libcurl blocks inside the
+# socket service and downloads stay slow.
+LDFLAGS += -Wl,--wrap=poll
 endif
 
 #---------------------------------------------------------------------------------
